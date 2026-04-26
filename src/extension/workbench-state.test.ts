@@ -36,11 +36,24 @@ const mockApp = {
     },
     config: {
       getWindowConfig: vi.fn(() => ({
+        language: "en",
         primaryRawToMilestoneProfileId: "primary",
         primaryCompressionProfileId: "primary",
         historyRawBatchSize: 10,
         progressionCompactionThreshold: 10,
         memoryInjection: { promptTemplate: "Memory\n{{memory_context}}\n\nRequest\n{{current_user_request}}" },
+      })),
+      getLanguage: vi.fn(() => "en"),
+      getDefaultAppearance: vi.fn(() => ({
+        skin: "dark",
+        density: "comfortable",
+        fontSize: "medium",
+      })),
+      getWindowAppearancePreference: vi.fn(() => ({})),
+      getResolvedAppearance: vi.fn(() => ({
+        skin: "dark",
+        density: "comfortable",
+        fontSize: "medium",
       })),
       listCompressionProfiles: vi.fn(() => []),
       getPrimaryCompressionProfile: vi.fn(() => null),

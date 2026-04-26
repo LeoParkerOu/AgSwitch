@@ -60,7 +60,7 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
                         </option>
                       \`).join('')}
                     </select>\`
-                  : h\`<div class="list-item-sub">No accounts connected yet. Connect one first, then create an agent from it.</div>\`}
+                  : h\`<div class="list-item-sub">No accounts yet. Add one first, then create an agent from it.</div>\`}
               </div>
               \${selectedAccount && selectedAccount.connectionKind === 'cli'
                 ? h\`
@@ -79,7 +79,7 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
               <div class="modal-actions">
                 <button class="inline-button" data-action="close-modal">Cancel</button>
                 \${!hasAccounts
-                  ? h\`<button class="inline-button" data-action="open-add-account">Connect Account</button>\`
+                  ? h\`<button class="inline-button" data-action="open-add-account">Add Account</button>\`
                   : h\`<button class="inline-button" data-action="create-agent-submit" \${selectedCliNotReady ? 'disabled' : ''}>Create</button>\`}
               </div>
             </div>
@@ -143,18 +143,17 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
         return h\`
           <div class="modal-root \${ui.modal === 'editAccount' ? 'open' : ''}">
             <div class="modal">
-              <h3>\${ui.draftAccount.accountId ? 'Edit Account' : 'Connect ' + escapeHtml(providerLabel)}</h3>
-              <div class="list-item-sub">This plugin connects accounts through the local CLI only.</div>
+              <h3>\${ui.draftAccount.accountId ? 'Edit Account' : 'Add Account'}</h3>
               <div class="field"><label>Provider</label><select name="account-provider" data-action="account-provider-changed">
                 \${state.data.cliProviders.map((provider) => h\`<option value="\${provider.id}" \${ui.draftAccount.provider === provider.id ? 'selected' : ''}>\${escapeHtml(provider.label)}</option>\`).join('')}
               </select></div>
               <div class="field"><label>Name (optional)</label><input name="account-name" placeholder="\${escapeHtml(getDefaultAccountName(ui.draftAccount.provider, ui.draftAccount.connectionKind))}" value="\${escapeHtml(ui.draftAccount.displayName)}" /></div>
-              <div class="list-item-sub">Choose the local CLI provider you want this account to use and give it a friendly name if helpful.</div>
-              <div class="list-item-sub">CLI readiness is checked during connection. No API key or token is stored here.</div>
+              <div class="list-item-sub">Choose a provider and give it a friendly name if helpful.</div>
+              <div class="list-item-sub">This product uses local CLI accounts only.</div>
               <div class="field"><label>Description</label><textarea name="account-description">\${escapeHtml(ui.draftAccount.description)}</textarea></div>
               <div class="modal-actions">
                 <button class="inline-button" data-action="close-modal">Cancel</button>
-                <button class="inline-button" data-action="save-account-submit">\${ui.draftAccount.accountId ? 'Save' : 'Connect ' + escapeHtml(providerLabel)}</button>
+                <button class="inline-button" data-action="save-account-submit">\${ui.draftAccount.accountId ? 'Save' : 'Add'}</button>
               </div>
             </div>
           </div>

@@ -4,24 +4,24 @@ export const CONVERSATION_TAB_CHAT_HELPERS = `
       }
 
       function getCliStatusLabel(status) {
-        if (status === 'installed_authenticated') return 'CLI ready';
-        if (status === 'installed_not_authenticated') return 'CLI needs setup';
-        if (status === 'not_installed') return 'CLI not installed';
-        return 'CLI status unknown';
+        if (status === 'installed_authenticated') return t('cli_ready');
+        if (status === 'installed_not_authenticated') return t('cli_needs_setup');
+        if (status === 'not_installed') return t('cli_not_installed');
+        return t('cli_status_unknown');
       }
 
       function getCliStatusDetail(provider, status) {
         const label = getProviderDisplayName(provider);
         if (status === 'installed_authenticated') {
-          return label + ' CLI is installed and ready on this machine.';
+          return label + ' ' + t('cli_detail_ready');
         }
         if (status === 'installed_not_authenticated') {
-          return label + ' CLI is installed, but it is not ready yet. Open Terminal on this Mac, finish the local sign-in/setup flow, and make sure it can write its local session files before using this account.';
+          return label + ' ' + t('cli_detail_needs_setup');
         }
         if (status === 'not_installed') {
-          return label + ' CLI was not found on this machine. Install it on this Mac first, then come back and connect this account again.';
+          return label + ' ' + t('cli_detail_not_installed');
         }
-        return 'We could not confirm the local CLI state yet.';
+        return t('cli_detail_unknown');
       }
 
       function getAccountUsageCount(accountId) {
@@ -88,7 +88,7 @@ export const CONVERSATION_TAB_CHAT_HELPERS = `
       }
 
       function renderMessages() {
-        const messages = state.data.messages;
+        const messages = [...state.data.messages, ...(ui.optimisticMessages || [])];
         const streaming = ui.streamingText;
         const runtimeStatuses = ui.runtimeStatuses || [];
         const showAwaiting = !!ui.awaitingReply && !streaming && runtimeStatuses.length === 0;
@@ -141,7 +141,7 @@ export const CONVERSATION_TAB_CHAT_HELPERS = `
                   <button class="inline-button" data-action="open-settings">Settings</button>
                 </div>
               </div>
-            \` : '<div class="empty">This conversation is empty. Send the first message to start chatting.</div>'}
+            \` : ''}
           \`;
         }
 

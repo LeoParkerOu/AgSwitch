@@ -202,6 +202,23 @@ export async function handleConversationCommand(
     case "account/setDefault":
       await app.services.windowRuntime.setDefaultAccount(message.payload.accountId)
       return { selection, shouldRefresh: true }
+    case "appearance/saveWindow":
+      app.services.config.updateWindowAppearance({
+        windowId: selection.currentWindowId,
+        skin: message.payload.skin,
+        density: message.payload.density,
+        fontSize: message.payload.fontSize,
+      })
+      return { selection, shouldRefresh: true }
+    case "appearance/saveDefaults":
+      app.services.config.updateDefaultAppearance({
+        windowId: selection.currentWindowId,
+        skin: message.payload.skin,
+        density: message.payload.density,
+        fontSize: message.payload.fontSize,
+        language: message.payload.language,
+      })
+      return { selection, shouldRefresh: true }
     case "memory/savePrimaryProfile": {
       const currentPrimaryId =
         app.services.config.getWindowConfig(selection.currentWindowId).primaryRawToMilestoneProfileId

@@ -1,9 +1,7 @@
 import * as vscode from "vscode"
 import { getOrCreatePluginApp } from "../core/app/plugin-app"
 import {
-  DEFAULT_MEMORY_INJECTION_PROMPT_TEMPLATE,
-  DEFAULT_MILESTONE_TO_PROGRESSION_PROMPT_TEMPLATE,
-  DEFAULT_RAW_TO_MILESTONE_PROMPT_TEMPLATE,
+  getDefaultPromptTemplates,
 } from "../core/types/config"
 import { createRuntimePrefixedId } from "../shared/ids"
 import { DEFAULT_WINDOW_ID } from "../core/types/project"
@@ -86,6 +84,10 @@ export async function buildConversationState(
   const primaryProfile = app.services.config.getPrimaryCompressionProfile(currentWindowId)
   const progressionCompression = app.services.config.getProgressionCompression(currentWindowId)
   const compactionRuntime = await app.services.config.getCompactionRuntimeState(currentWindowId)
+  const language = app.services.config.getLanguage(currentWindowId)
+  const defaultAppearance = app.services.config.getDefaultAppearance(currentWindowId)
+  const windowAppearance = app.services.config.getWindowAppearancePreference(currentWindowId)
+  const resolvedAppearance = app.services.config.getResolvedAppearance(currentWindowId)
   const nextCurrentAgentId =
     currentAgentId && snapshot.agents.some((agent) => agent.instanceId === currentAgentId)
       ? currentAgentId
@@ -106,6 +108,12 @@ export async function buildConversationState(
     messages,
     resumeConversations,
     accounts,
+    appearance: {
+      language,
+      defaultAppearance,
+      windowAppearance,
+      resolvedAppearance,
+    },
     memory: {
       config,
       primaryProfile,
@@ -113,9 +121,9 @@ export async function buildConversationState(
       compactionRuntime,
       profiles,
       defaults: {
-        rawToMilestonePromptTemplate: DEFAULT_RAW_TO_MILESTONE_PROMPT_TEMPLATE,
-        milestoneToProgressionPromptTemplate: DEFAULT_MILESTONE_TO_PROGRESSION_PROMPT_TEMPLATE,
-        memoryInjectionPromptTemplate: DEFAULT_MEMORY_INJECTION_PROMPT_TEMPLATE,
+        rawToMilestonePromptTemplate: getDefaultPromptTemplates(language).rawToMilestone,
+        milestoneToProgressionPromptTemplate: getDefaultPromptTemplates(language).milestoneToProgression,
+        memoryInjectionPromptTemplate: getDefaultPromptTemplates(language).memoryInjection,
       },
     },
   }

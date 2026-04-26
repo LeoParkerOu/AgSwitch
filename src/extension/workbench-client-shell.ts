@@ -32,7 +32,7 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
             </div>
             \${flow.step === 1 && flow.connectionKind === 'cli' ? h\`
               <div class="list-item-sub" style="padding: 0 16px 12px 16px;">
-                We will check the local \${escapeHtml(selectedLabel)} setup on this Mac. No API key or token is needed here.
+                We will check the local \${escapeHtml(selectedLabel)} setup on this Mac.
               </div>
               <div style="padding: 0 16px 16px 16px;">
                 <button class="inline-button" data-action="connection-retry-cli">Check Again</button>
@@ -40,7 +40,7 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
             \` : ''}
             \${flow.step === 2 ? h\`
               <div class="list-item-sub" style="padding: 0 16px 12px 16px;">
-                Enter the login or access info this provider asks for during setup. We will save it securely and create a \${escapeHtml(selectedLabel)} account for you.
+                Enter the login or access info this provider asks for during setup. We will save it securely and add a \${escapeHtml(selectedLabel)} account for you.
               </div>
             \` : ''}
             \${flow.step === 2 ? h\`
@@ -49,12 +49,12 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
                   class="connection-input"
                   name="connection-input"
                   type="password"
-                  placeholder="\${escapeHtml('Enter the connection info this option needs')}"
+                  placeholder="\${escapeHtml('Enter the connection info this provider needs')}"
                   value=""
                   autocomplete="off"
                   autofocus
                 />
-                <button type="submit">\${'Connect ' + escapeHtml(selectedLabel)}</button>
+                <button type="submit">\${'Add ' + escapeHtml(selectedLabel)}</button>
               </form>
             \` : ''}
           </div>
@@ -70,7 +70,7 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
                 <button class="agent-anchor" data-action="connection-cancel">
                   <span>← Cancel</span>
                 </button>
-                <div class="conversation-title"><span class="conversation-title-button">Connect Account</span></div>
+                <div class="conversation-title"><span class="conversation-title-button">Add Account</span></div>
                 <div></div>
               \` : h\`
                 <div class="topbar-left">

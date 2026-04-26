@@ -3,12 +3,17 @@ import { ConfigStore } from "../stores/config-store"
 import { DEFAULT_WINDOW_ID } from "../types/project"
 import type { CompactionCredentialVault } from "./compaction-credential-vault"
 import {
+  type AppearanceConfig,
+  type AppearanceDensity,
+  type AppearanceFontSize,
+  type AppearanceSkin,
   type CompactionRuntimeConfig,
   DEFAULT_MEMORY_SYSTEM_CONFIG,
   type BridgeExecutionConfig,
   type MemoryCompressionStageConfig,
   type MemoryCompressionProfile,
   type MemorySystemConfig,
+  type UiLanguage,
 } from "../types/config"
 import { resolveBridgeExecutionSettings } from "../rules/bridge-config-rules"
 import { createRuntimePrefixedId } from "../../shared/ids"
@@ -72,6 +77,21 @@ export interface UpdateCompactionRuntimeInput {
   disableThinking?: boolean
 }
 
+export interface UpdateDefaultAppearanceInput {
+  windowId: string
+  skin?: AppearanceSkin
+  density?: AppearanceDensity
+  fontSize?: AppearanceFontSize
+  language?: UiLanguage
+}
+
+export interface UpdateWindowAppearanceInput {
+  windowId: string
+  skin?: AppearanceSkin
+  density?: AppearanceDensity
+  fontSize?: AppearanceFontSize
+}
+
 export class ConfigService {
   public constructor(
     private readonly configStore: ConfigStore,
@@ -88,8 +108,63 @@ export class ConfigService {
 
     return {
       ...globalConfig,
+      defaultAppearance: globalConfig.defaultAppearance,
+      windowAppearance: windowConfig?.windowAppearance ?? globalConfig.windowAppearance,
       bridge: windowConfig?.bridge ?? globalConfig.bridge,
     }
+  }
+
+  public getDefaultAppearance(windowId: string): AppearanceConfig {
+    return this.getGlobalSettingsConfig(windowId).defaultAppearance
+  }
+
+  public getLanguage(windowId: string): UiLanguage {
+    return this.getGlobalSettingsConfig(windowId).language
+  }
+
+  public getWindowAppearancePreference(windowId: string) {
+    if (windowId === DEFAULT_WINDOW_ID) {
+      return {}
+    }
+    return this.configStore.get(windowId)?.windowAppearance ?? {}
+  }
+
+  public getResolvedAppearance(windowId: string): AppearanceConfig {
+    const config = this.getWindowConfig(windowId)
+    return {
+      ...config.defaultAppearance,
+      ...config.windowAppearance,
+    }
+  }
+
+  public updateDefaultAppearance(input: UpdateDefaultAppearanceInput): MemorySystemConfig {
+    const current = this.getGlobalSettingsConfig(input.windowId)
+    const next: MemorySystemConfig = {
+      ...current,
+      defaultAppearance: {
+        ...current.defaultAppearance,
+        ...(input.skin !== undefined ? { skin: input.skin } : {}),
+        ...(input.density !== undefined ? { density: input.density } : {}),
+        ...(input.fontSize !== undefined ? { fontSize: input.fontSize } : {}),
+      },
+      ...(input.language !== undefined ? { language: input.language } : {}),
+    }
+    this.configStore.upsert(DEFAULT_WINDOW_ID, next, nowIso())
+    return next
+  }
+
+  public updateWindowAppearance(input: UpdateWindowAppearanceInput): MemorySystemConfig {
+    const current = this.getWindowConfig(input.windowId)
+    const next: MemorySystemConfig = {
+      ...current,
+      windowAppearance: {
+        ...(input.skin !== undefined ? { skin: input.skin } : {}),
+        ...(input.density !== undefined ? { density: input.density } : {}),
+        ...(input.fontSize !== undefined ? { fontSize: input.fontSize } : {}),
+      },
+    }
+    this.configStore.upsert(input.windowId, next, nowIso())
+    return next
   }
 
   public updateWindowBridgeConfig(input: UpdateWindowBridgeConfigInput): MemorySystemConfig {

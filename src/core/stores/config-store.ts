@@ -109,6 +109,14 @@ function normalizeConfig(config: Partial<MemorySystemConfig>): MemorySystemConfi
       config.compactionRuntime?.disableThinking ??
       DEFAULT_MEMORY_SYSTEM_CONFIG.compactionRuntime.disableThinking,
   }
+  const normalizedDefaultAppearance = {
+    ...DEFAULT_MEMORY_SYSTEM_CONFIG.defaultAppearance,
+    ...(config.defaultAppearance ?? {}),
+  }
+  const normalizedWindowAppearance = {
+    ...DEFAULT_MEMORY_SYSTEM_CONFIG.windowAppearance,
+    ...(config.windowAppearance ?? {}),
+  }
 
   return {
     ...DEFAULT_MEMORY_SYSTEM_CONFIG,
@@ -122,6 +130,8 @@ function normalizeConfig(config: Partial<MemorySystemConfig>): MemorySystemConfi
     milestonesToProgressionCompression: normalizedProgressionCompression,
     memoryInjection: normalizedInjection,
     compactionRuntime: normalizedCompactionRuntime,
+    defaultAppearance: normalizedDefaultAppearance,
+    windowAppearance: normalizedWindowAppearance,
     bridge: {
       ...DEFAULT_MEMORY_SYSTEM_CONFIG.bridge,
       ...(config.bridge ?? {}),

@@ -2,6 +2,13 @@ import { getOrCreatePluginApp } from "../core/app/plugin-app"
 import type { CliProviderId } from "../core/providers/cli-provider-registry"
 import type { ResumeConversationItem } from "../core/types/project"
 import type { CliStatus } from "../core/services/cli-detection-service"
+import type {
+  AppearanceConfig,
+  AppearanceDensity,
+  AppearanceFontSize,
+  AppearanceSkin,
+  UiLanguage,
+} from "../core/types/config"
 
 export type ConversationTabAccount = Awaited<
   ReturnType<ReturnType<typeof getOrCreatePluginApp>["services"]["accounts"]["listAccounts"]>
@@ -24,6 +31,12 @@ export type ConversationTabState = {
   messages: ReturnType<ReturnType<typeof getOrCreatePluginApp>["stores"]["messages"]["listByWindow"]>
   resumeConversations: ResumeConversationItem[]
   accounts: ConversationTabAccount[]
+  appearance: {
+    language: UiLanguage
+    defaultAppearance: AppearanceConfig
+    windowAppearance: Partial<AppearanceConfig>
+    resolvedAppearance: AppearanceConfig
+  }
   memory: {
     config: ReturnType<ReturnType<typeof getOrCreatePluginApp>["services"]["config"]["getWindowConfig"]>
     primaryProfile: ReturnType<
@@ -122,6 +135,24 @@ export type WebviewCommand =
         connectionKind: "cli"
         accountId?: string
         description?: string
+      }
+    }
+  | {
+      type: "appearance/saveWindow"
+      payload: {
+        skin?: AppearanceSkin
+        density?: AppearanceDensity
+        fontSize?: AppearanceFontSize
+        language?: UiLanguage
+      }
+    }
+  | {
+      type: "appearance/saveDefaults"
+      payload: {
+        skin?: AppearanceSkin
+        density?: AppearanceDensity
+        fontSize?: AppearanceFontSize
+        language?: UiLanguage
       }
     }
   | {

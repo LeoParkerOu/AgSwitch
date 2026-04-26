@@ -113,6 +113,44 @@ describe("config-service", () => {
     expect(configStore.get(DEFAULT_WINDOW_ID)?.historyRawBatchSize).toBe(12)
   })
 
+  it("stores default appearance and per-window appearance overrides separately", () => {
+    const database = openDatabase(":memory:")
+    const configStore = new ConfigStore(database)
+    const service = new ConfigService(configStore)
+
+    service.updateDefaultAppearance({
+      windowId: "window-1",
+      skin: "light",
+      density: "compact",
+      fontSize: "large",
+    })
+    service.updateWindowAppearance({
+      windowId: "window-1",
+      skin: "dark",
+      density: "comfortable",
+    })
+
+    expect(service.getDefaultAppearance("window-1")).toEqual({
+      skin: "light",
+      density: "compact",
+      fontSize: "large",
+    })
+    expect(service.getWindowAppearancePreference("window-1")).toEqual({
+      skin: "dark",
+      density: "comfortable",
+    })
+    expect(service.getResolvedAppearance("window-1")).toEqual({
+      skin: "dark",
+      density: "comfortable",
+      fontSize: "large",
+    })
+    expect(service.getResolvedAppearance("window-2")).toEqual({
+      skin: "light",
+      density: "compact",
+      fontSize: "large",
+    })
+  })
+
   it("rejects invalid memory settings and empty compression profile fields", () => {
     const database = openDatabase(":memory:")
     const configStore = new ConfigStore(database)

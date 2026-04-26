@@ -18,7 +18,7 @@ import {
 
 export class ConversationTabPanel {
   private static readonly panelsByWindowId = new Map<string, Set<ConversationTabPanel>>()
-  private static readonly HTML_VERSION = 17
+  private static readonly HTML_VERSION = 18
   private initialized = false
 
   private static registerPanel(windowId: string, panel: ConversationTabPanel): void {
@@ -370,28 +370,6 @@ export class ConversationTabPanel {
     console.log("[vs-plugin] maybeRunCli agent:", agent?.instanceId, "connectionKind:", agent?.connectionKind)
     if (!agent || agent.connectionKind !== "cli") return
 
-    const cliStatus = app.services.windowRuntime.checkCli(agent.provider)
-    if (cliStatus !== "installed_authenticated") {
-      const providerLabel =
-        agent.provider === "claude"
-          ? "Claude"
-          : agent.provider === "codex"
-            ? "Codex"
-            : "CLI"
-      const message =
-        cliStatus === "not_installed"
-          ? `${providerLabel} CLI is not installed on this Mac yet. Install it first, then try again.`
-          : `${providerLabel} CLI is not ready yet. Open Terminal on this Mac, finish the local sign-in/setup flow, and make sure it can write its local session files before chatting.`
-      await this.panel.webview.postMessage({
-        type: "chat/streamError",
-        payload: {
-          instanceId,
-          message,
-        },
-      } satisfies import("./workbench-types").WebviewEvent)
-      return
-    }
-
     try {
       const finalContent =
         finalContentOverride ??
@@ -460,6 +438,37 @@ export class ConversationTabPanel {
         --muted: var(--vscode-descriptionForeground);
         --accent: var(--vscode-textLink-foreground);
         --danger: var(--vscode-errorForeground);
+        --input-bg: var(--vscode-input-background);
+        --input-fg: var(--vscode-input-foreground);
+        --input-border: var(--vscode-input-border, var(--border));
+        --button-bg: var(--vscode-button-background);
+        --button-fg: var(--vscode-button-foreground);
+        --hover-bg: rgba(255, 255, 255, 0.06);
+        --surface-overlay: rgba(20, 23, 29, 0.98);
+        --surface-panel-strong: rgba(23, 26, 33, 0.85);
+        --surface-card: rgba(23, 26, 33, 0.9);
+        --surface-notice: rgba(17, 19, 25, 0.82);
+        --modal-backdrop: rgba(0, 0, 0, 0.45);
+        --elevated-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+        --topbar-height: 42px;
+        --messages-padding-y: 16px;
+        --messages-padding-x: 20px;
+        --messages-gap: 10px;
+        --composer-padding-top: 8px;
+        --composer-padding-x: 12px;
+        --composer-padding-bottom: 10px;
+        --composer-max-width: 860px;
+        --composer-radius: 14px;
+        --composer-textarea-min-height: 34px;
+        --composer-textarea-max-height: 108px;
+        --composer-toolbar-min-height: 36px;
+        --composer-tool-size: 28px;
+        --composer-submit-size: 34px;
+        --font-size-body: 13px;
+        --font-size-meta: 12px;
+        --font-size-small: 11px;
+        --font-size-tiny: 10px;
+        --font-size-title: 12px;
       }
       * { box-sizing: border-box; }
       body {
@@ -470,12 +479,65 @@ export class ConversationTabPanel {
         height: 100vh;
         overflow: hidden;
       }
+      body[data-skin="light"] {
+        --bg: #f6f5f1;
+        --panel: #ffffff;
+        --panel-2: #ffffff;
+        --panel-3: #eef2f5;
+        --border: rgba(22, 27, 34, 0.12);
+        --text: #1f2937;
+        --muted: #667085;
+        --accent: #0b6fcb;
+        --danger: #c2413a;
+        --input-bg: #ffffff;
+        --input-fg: #1f2937;
+        --input-border: rgba(15, 23, 42, 0.14);
+        --button-bg: #0b6fcb;
+        --button-fg: #ffffff;
+        --hover-bg: rgba(15, 23, 42, 0.06);
+        --surface-overlay: rgba(255, 255, 255, 0.98);
+        --surface-panel-strong: rgba(255, 255, 255, 0.92);
+        --surface-card: rgba(255, 255, 255, 0.94);
+        --surface-notice: rgba(255, 255, 255, 0.96);
+        --modal-backdrop: rgba(17, 24, 39, 0.18);
+        --elevated-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      }
+      body[data-density="compact"] {
+        --topbar-height: 38px;
+        --messages-padding-y: 12px;
+        --messages-padding-x: 16px;
+        --messages-gap: 8px;
+        --composer-padding-top: 6px;
+        --composer-padding-x: 10px;
+        --composer-padding-bottom: 8px;
+        --composer-max-width: 820px;
+        --composer-radius: 12px;
+        --composer-textarea-min-height: 30px;
+        --composer-textarea-max-height: 96px;
+        --composer-toolbar-min-height: 32px;
+        --composer-tool-size: 26px;
+        --composer-submit-size: 32px;
+      }
+      body[data-font-size="small"] {
+        --font-size-body: 12px;
+        --font-size-meta: 11px;
+        --font-size-small: 10px;
+        --font-size-tiny: 9px;
+        --font-size-title: 11px;
+      }
+      body[data-font-size="large"] {
+        --font-size-body: 14px;
+        --font-size-meta: 13px;
+        --font-size-small: 12px;
+        --font-size-tiny: 11px;
+        --font-size-title: 13px;
+      }
       button, input, textarea, select {
         font: inherit;
       }
       .app {
         display: grid;
-        grid-template-rows: 48px 1fr;
+        grid-template-rows: var(--topbar-height) 1fr;
         height: 100vh;
       }
       .topbar {
@@ -483,9 +545,9 @@ export class ConversationTabPanel {
         display: grid;
         grid-template-columns: 1fr auto 1fr;
         align-items: center;
-        padding: 0 12px;
+        padding: 0 10px;
         background: var(--bg);
-        gap: 12px;
+        gap: 10px;
       }
       .topbar::after {
         content: "";
@@ -504,19 +566,19 @@ export class ConversationTabPanel {
         justify-self: start;
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         min-width: 0;
         max-width: 100%;
       }
       .agent-anchor {
         display: inline-flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         color: var(--text);
         background: transparent;
         border: 0;
         padding: 0;
-        font-size: 13px;
+        font-size: 12px;
         min-width: 0;
         max-width: 100%;
       }
@@ -524,9 +586,9 @@ export class ConversationTabPanel {
         border: 0;
         background: transparent;
         color: var(--text);
-        border-radius: 10px;
-        width: 32px;
-        height: 32px;
+        border-radius: 9px;
+        width: 28px;
+        height: 28px;
         padding: 0;
         display: inline-flex;
         align-items: center;
@@ -534,22 +596,23 @@ export class ConversationTabPanel {
         flex: 0 0 auto;
       }
       .history-button:hover {
-        background: rgba(255, 255, 255, 0.06);
+        background: var(--hover-bg);
       }
       .history-icon {
         display: block;
-        width: 20px;
-        height: 20px;
+        width: 18px;
+        height: 18px;
       }
       .provider-icon {
-        width: 24px;
-        height: 24px;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         background: var(--panel-3);
         color: var(--accent);
+        font-size: 11px;
         font-weight: 700;
         flex: 0 0 auto;
       }
@@ -566,7 +629,7 @@ export class ConversationTabPanel {
       }
       .conversation-title-button {
         text-align: center;
-        font-size: 13px;
+        font-size: var(--font-size-title);
         font-weight: 500;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -588,10 +651,10 @@ export class ConversationTabPanel {
         color: var(--text);
         text-align: center;
         font: inherit;
-        font-size: 13px;
+        font-size: var(--font-size-title);
         font-weight: 500;
-        padding: 8px 12px;
-        border-radius: 10px;
+        padding: 6px 10px;
+        border-radius: 9px;
         box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent), 0 8px 24px rgba(0, 0, 0, 0.16);
       }
       .conversation-title-input:focus {
@@ -609,26 +672,26 @@ export class ConversationTabPanel {
         border: 0;
         background: transparent;
         color: var(--text);
-        border-radius: 10px;
-        padding: 6px;
+        border-radius: 9px;
+        padding: 5px;
       }
       .topbar-icon-button:hover,
       .settings-button:hover {
-        background: rgba(255, 255, 255, 0.06);
+        background: var(--hover-bg);
       }
       .topbar-icon-button {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 34px;
-        height: 34px;
-        font-size: 22px;
+        width: 30px;
+        height: 30px;
+        font-size: 19px;
         line-height: 1;
       }
       .settings-icon {
         display: block;
-        width: 22px;
-        height: 22px;
+        width: 19px;
+        height: 19px;
       }
       .content {
         position: relative;
@@ -645,7 +708,7 @@ export class ConversationTabPanel {
         color: var(--vscode-notifications-foreground, var(--text));
         border-radius: 14px;
         padding: 12px 14px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--elevated-shadow);
       }
       .toast.success {
         border-color: rgba(184, 233, 134, 0.45);
@@ -658,7 +721,7 @@ export class ConversationTabPanel {
       }
       .settings-notice {
         border: 1px solid var(--border);
-        background: rgba(17, 19, 25, 0.82);
+        background: var(--surface-notice);
         border-radius: 12px;
         padding: 10px 12px;
         margin-bottom: 14px;
@@ -682,10 +745,10 @@ export class ConversationTabPanel {
       }
       .messages {
         overflow: auto;
-        padding: 16px 20px;
+        padding: var(--messages-padding-y) var(--messages-padding-x);
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: var(--messages-gap);
       }
       .message-row {
         display: flex;
@@ -708,7 +771,7 @@ export class ConversationTabPanel {
         padding: 10px 14px;
         border-radius: 14px;
         line-height: 1.5;
-        font-size: 13px;
+        font-size: var(--font-size-body);
         background: color-mix(in srgb, var(--vscode-button-background) 72%, var(--bg));
         color: var(--vscode-button-foreground);
         text-align: left;
@@ -723,12 +786,12 @@ export class ConversationTabPanel {
         line-height: 1.55;
         white-space: pre-wrap;
         word-break: break-word;
-        font-size: 13px;
+        font-size: var(--font-size-body);
         color: var(--text);
         font-family: var(--vscode-editor-font-family, var(--vscode-font-family, ui-monospace, SFMono-Regular, Menlo, monospace));
       }
       .agent-label {
-        font-size: 11px;
+        font-size: var(--font-size-small);
         color: var(--muted);
         margin-bottom: 4px;
         display: flex;
@@ -754,14 +817,14 @@ export class ConversationTabPanel {
       .system-note {
         width: min(100%, 920px);
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-size-meta);
         line-height: 1.5;
         padding: 2px 0;
       }
       .runtime-status-line {
         width: min(100%, 920px);
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-size-meta);
         line-height: 1.5;
         padding: 2px 0;
         display: inline-flex;
@@ -785,7 +848,7 @@ export class ConversationTabPanel {
       .awaiting-line {
         width: min(100%, 920px);
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-size-meta);
         line-height: 1.5;
         padding: 2px 0;
         display: inline-flex;
@@ -803,7 +866,7 @@ export class ConversationTabPanel {
       }
       .system-note-title {
         color: var(--text);
-        font-size: 12px;
+        font-size: var(--font-size-meta);
         font-weight: 600;
         margin-bottom: 4px;
       }
@@ -819,7 +882,7 @@ export class ConversationTabPanel {
         to { transform: rotate(360deg); }
       }
       .message-meta {
-        font-size: 12px;
+        font-size: var(--font-size-meta);
         color: var(--muted);
         margin-bottom: 6px;
       }
@@ -837,7 +900,7 @@ export class ConversationTabPanel {
         color: var(--muted);
         padding: 0;
         text-decoration: none;
-        font-size: 11px;
+        font-size: var(--font-size-small);
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -851,7 +914,7 @@ export class ConversationTabPanel {
       .message-attachment-label {
         color: var(--muted);
         text-transform: uppercase;
-        font-size: 10px;
+        font-size: var(--font-size-tiny);
         letter-spacing: 0.04em;
         flex: 0 0 auto;
       }
@@ -877,27 +940,29 @@ export class ConversationTabPanel {
         background: var(--panel-3);
       }
       .composer {
-        border-top: 1px solid var(--border);
-        background: rgba(15, 17, 21, 0.95);
-        padding: 10px 14px 12px;
+        border-top: 0;
+        background: transparent;
+        padding: var(--composer-padding-top) var(--composer-padding-x) var(--composer-padding-bottom);
       }
       .composer-main {
+        width: min(100%, var(--composer-max-width));
+        margin: 0 auto;
         min-width: 0;
         display: flex;
         flex-direction: column;
         gap: 0;
       }
       .composer-shell {
-        border: 1px solid var(--vscode-input-border, var(--border));
-        background: var(--vscode-input-background);
-        border-radius: 16px;
+        border: 1px solid var(--input-border);
+        background: color-mix(in srgb, var(--input-bg) 94%, var(--bg));
+        border-radius: var(--composer-radius);
         overflow: hidden;
       }
       .composer-attachments {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        padding: 10px 12px 0;
+        padding: 8px 10px 0;
       }
       .attachment-chip {
         max-width: min(100%, 320px);
@@ -905,7 +970,7 @@ export class ConversationTabPanel {
         background: color-mix(in srgb, var(--panel) 78%, transparent);
         color: var(--text);
         border-radius: 999px;
-        padding: 6px 10px;
+        padding: 5px 9px;
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -923,7 +988,7 @@ export class ConversationTabPanel {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 12px;
+        font-size: var(--font-size-meta);
       }
       .attachment-chip-remove {
         border: 0;
@@ -939,30 +1004,31 @@ export class ConversationTabPanel {
         flex: 0 0 auto;
       }
       .attachment-chip-remove:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: var(--hover-bg);
         color: var(--text);
       }
       .composer textarea {
         width: 100%;
-        min-height: 38px;
-        max-height: 128px;
+        min-height: var(--composer-textarea-min-height);
+        max-height: var(--composer-textarea-max-height);
         resize: none;
         overflow-y: auto;
         border-radius: 0;
         background: transparent;
-        color: var(--vscode-input-foreground);
+        color: var(--input-fg);
         border: 0;
-        padding: 12px 14px 10px;
-        line-height: 1.45;
+        padding: 10px 12px 8px;
+        line-height: 1.4;
+        font-size: var(--font-size-meta);
         outline: none;
       }
       .composer-toolbar {
-        min-height: 42px;
+        min-height: var(--composer-toolbar-min-height);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 8px 12px;
+        gap: 10px;
+        padding: 6px 10px;
         border-top: 1px solid rgba(255, 255, 255, 0.06);
       }
       .composer-toolbar-left,
@@ -976,9 +1042,9 @@ export class ConversationTabPanel {
         border: 0;
         background: transparent;
         color: var(--muted);
-        border-radius: 10px;
-        width: 32px;
-        height: 32px;
+        border-radius: 9px;
+        width: var(--composer-tool-size);
+        height: var(--composer-tool-size);
         padding: 0;
         display: inline-flex;
         align-items: center;
@@ -986,38 +1052,38 @@ export class ConversationTabPanel {
         flex: 0 0 auto;
       }
       .composer-tool-button:hover {
-        background: rgba(255, 255, 255, 0.06);
+        background: var(--hover-bg);
         color: var(--text);
       }
       .composer-tool-icon {
         display: block;
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
       }
       .composer-submit {
-        width: 40px;
-        height: 40px;
+        width: var(--composer-submit-size);
+        height: var(--composer-submit-size);
         border: 0;
         border-radius: 999px;
-        background: var(--vscode-button-background);
-        color: var(--vscode-button-foreground);
+        background: var(--button-bg);
+        color: var(--button-fg);
         font-weight: 700;
         padding: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 18px;
+        font-size: 15px;
       }
       .composer-submit[disabled] {
         opacity: 0.5;
         cursor: default;
       }
       .composer-submit .send-icon {
-        transform: translateX(0.5px);
+        transform: translateX(0.5px) scale(0.9);
       }
       .slash-menu {
         border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(20, 23, 29, 0.98);
+        background: var(--surface-overlay);
         border-radius: 12px;
         overflow: hidden;
         display: flex;
@@ -1041,7 +1107,7 @@ export class ConversationTabPanel {
         border-top: 1px solid rgba(255, 255, 255, 0.04);
       }
       .slash-item.active {
-        background: rgba(255, 255, 255, 0.06);
+        background: var(--hover-bg);
       }
       .slash-item-command {
         font-weight: 600;
@@ -1069,32 +1135,187 @@ export class ConversationTabPanel {
       }
       .settings-nav {
         border-right: 1px solid var(--border);
-        background: rgba(23, 26, 33, 0.85);
+        background: var(--surface-panel-strong);
         padding: 20px 12px;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 4px;
       }
       .settings-nav button {
-        border: 1px solid var(--border);
-        background: var(--panel);
-        color: var(--text);
+        border: 0;
+        background: transparent;
+        color: var(--muted);
         text-align: left;
-        border-radius: 12px;
-        padding: 10px 12px;
+        border-radius: 0;
+        padding: 8px 12px;
         cursor: pointer;
+        font-size: var(--font-size-body);
       }
       .settings-nav button.active {
-        background: var(--panel-3);
-        border-color: var(--accent);
+        background: var(--hover-bg);
+        color: var(--text);
+      }
+      .settings-nav button:hover {
+        background: var(--hover-bg);
+        color: var(--text);
       }
       .settings-section {
         overflow: auto;
         padding: 24px;
       }
+      .settings-flow {
+        display: flex;
+        flex-direction: column;
+      }
+      .settings-inline-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 14px;
+      }
+      .settings-add-anchor {
+        position: relative;
+      }
+      .settings-add-menu {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        min-width: 200px;
+        border: 1px solid var(--border);
+        background: var(--surface-overlay);
+        border-radius: 12px;
+        box-shadow: var(--elevated-shadow);
+        overflow: hidden;
+        z-index: 6;
+      }
+      .settings-add-menu-item,
+      .settings-add-menu-empty {
+        display: block;
+        width: 100%;
+        padding: 10px 12px;
+        text-align: left;
+        font-size: var(--font-size-meta);
+      }
+      .settings-add-menu-item {
+        border: 0;
+        background: transparent;
+        color: var(--text);
+      }
+      .settings-add-menu-item:hover {
+        background: var(--hover-bg);
+      }
+      .settings-add-menu-empty {
+        color: var(--muted);
+      }
+      .settings-block {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 2px 0;
+      }
+      .settings-block-title {
+        font-size: var(--font-size-title);
+        font-weight: 600;
+        color: var(--text);
+      }
+      .settings-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 180px;
+        gap: 18px;
+        align-items: start;
+        padding: 2px 0;
+      }
+      .settings-row-label {
+        font-size: var(--font-size-body);
+        color: var(--text);
+      }
+      .settings-row-help {
+        margin-top: 4px;
+        font-size: var(--font-size-meta);
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .settings-row select {
+        width: 100%;
+        appearance: none;
+        -webkit-appearance: none;
+        border-radius: 0;
+        border: 0;
+        background-color: transparent;
+        color: var(--input-fg);
+        padding: 8px 28px 8px 0;
+        outline: none;
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+          linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+        background-position:
+          calc(100% - 10px) calc(50% - 2px),
+          calc(100% - 4px) calc(50% - 2px);
+        background-size: 6px 6px, 6px 6px;
+        background-repeat: no-repeat;
+      }
+      .settings-divider {
+        height: 1px;
+        background: var(--border);
+        margin: 18px 0;
+      }
+      .settings-actions {
+        display: flex;
+        justify-content: flex-end;
+        padding-top: 20px;
+      }
+      .settings-section .inline-button {
+        background: transparent;
+        border-radius: 0;
+        padding: 6px 0;
+        border: 0;
+        border-bottom: 1px solid transparent;
+      }
+      .settings-section .inline-button:hover {
+        border-bottom-color: var(--border);
+      }
+      .account-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .account-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 18px;
+        padding: 18px 0;
+        border-top: 1px solid var(--border);
+      }
+      .account-row:first-child {
+        border-top: 0;
+      }
+      .account-row-main {
+        min-width: 0;
+      }
+      .account-row-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: var(--font-size-body);
+        font-weight: 600;
+        color: var(--text);
+      }
+      .account-row-meta {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: var(--font-size-meta);
+        line-height: 1.5;
+      }
+      .account-row-actions {
+        display: inline-flex;
+        align-items: flex-start;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
       .section-card {
         border: 1px solid var(--border);
-        background: rgba(23, 26, 33, 0.9);
+        background: var(--surface-card);
         border-radius: 18px;
         padding: 18px;
         margin-bottom: 18px;
@@ -1186,9 +1407,9 @@ export class ConversationTabPanel {
         z-index: 40;
         min-width: 148px;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(20, 23, 29, 0.98);
+        background: var(--surface-overlay);
         border-radius: 12px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--elevated-shadow);
         padding: 6px;
         display: flex;
         flex-direction: column;
@@ -1206,7 +1427,7 @@ export class ConversationTabPanel {
       }
       .overlay-context-item:hover,
       .overlay-context-item.active {
-        background: rgba(255, 255, 255, 0.06);
+        background: var(--hover-bg);
       }
       .overlay-context-item.destructive {
         color: #ffb4ab;
@@ -1262,7 +1483,7 @@ export class ConversationTabPanel {
         display: none;
         align-items: center;
         justify-content: center;
-        background: rgba(0, 0, 0, 0.45);
+        background: var(--modal-backdrop);
         z-index: 50;
       }
       .modal-root.open {
@@ -1327,11 +1548,29 @@ export class ConversationTabPanel {
         line-height: 1.45;
       }
       .field input, .field textarea, .field select {
-        border-radius: 12px;
-        border: 1px solid var(--vscode-input-border, var(--border));
-        background: var(--vscode-input-background);
-        color: var(--vscode-input-foreground);
-        padding: 10px 12px;
+        border-radius: 0;
+        border: 0;
+        background: transparent;
+        color: var(--input-fg);
+        padding: 8px 0;
+        outline: none;
+      }
+      .field input[name="memory-n"],
+      .field input[name="memory-m"] {
+        width: 84px;
+      }
+      .field select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 28px;
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+          linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+        background-position:
+          calc(100% - 10px) calc(50% - 2px),
+          calc(100% - 4px) calc(50% - 2px);
+        background-size: 6px 6px, 6px 6px;
+        background-repeat: no-repeat;
       }
       .field textarea.prompt-template-editor {
         min-height: 260px;
@@ -1339,6 +1578,8 @@ export class ConversationTabPanel {
         line-height: 1.7;
         font-size: 13px;
         font-family: var(--vscode-editor-font-family, var(--vscode-font-family, ui-monospace, SFMono-Regular, Menlo, monospace));
+        border: 1px solid var(--input-border);
+        padding: 10px 12px;
       }
       .modal-actions {
         display: flex;
@@ -1465,6 +1706,32 @@ export class ConversationTabPanel {
         line-height: 1.5;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
+      @media (max-width: 900px) {
+        .settings-page {
+          grid-template-columns: 1fr;
+        }
+        .settings-nav {
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+          padding: 12px;
+          flex-direction: row;
+          flex-wrap: wrap;
+        }
+        .settings-section {
+          padding: 18px 16px 24px;
+        }
+        .settings-row {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .account-row {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .account-row-actions {
+          justify-content: flex-start;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1475,7 +1742,7 @@ export class ConversationTabPanel {
 
       const ui = {
         page: 'chat', // 'chat' | 'settings' | 'connection'
-        settingsSection: 'accounts',
+        settingsSection: 'appearance',
         overlay: 'none',
         overlayIndex: 0,
         modal: 'none',
@@ -1498,8 +1765,11 @@ export class ConversationTabPanel {
         draftProgressionCompression: null,
         draftInjectionTemplate: null,
         draftCompactionRuntime: null,
+        draftAppearance: null,
         draftCompactionApiKey: '',
+        accountAddMenuOpen: false,
         settingsNotice: null,
+        settingsNoticeTimer: null,
         settingsScrollTop: 0,
         overlayScrollTop: 0,
         pendingMessagesScrollTop: null,
@@ -1532,6 +1802,7 @@ export class ConversationTabPanel {
         shouldFocusComposer: false,
         conversationMenu: null,
         suppressNextOverlayScrollClose: false,
+        optimisticMessages: [],
         finalSendPreview: {
           loading: false,
           rawContent: '',
@@ -1628,14 +1899,249 @@ export class ConversationTabPanel {
 
       function createCompactionRuntimeDraft(config) {
         return {
-          targetType: 'account',
+          targetType: config?.targetType ?? 'account',
           accountId: config?.accountId ?? '',
           model: config?.model ?? '',
-          provider: config?.provider ?? '',
+          provider: config?.provider ?? 'openai',
           baseUrl: config?.baseUrl ?? '',
           apiKey: '',
           hasDirectApiKey: Boolean(config?.hasDirectApiKey),
           disableThinking: Boolean(config?.disableThinking),
+        };
+      }
+
+      function createAppearanceDraft(appearance) {
+        return {
+          window: {
+            skin: appearance?.windowAppearance?.skin || 'default',
+            density: appearance?.windowAppearance?.density || 'default',
+            fontSize: appearance?.windowAppearance?.fontSize || 'default',
+          },
+          defaults: {
+            skin: appearance?.defaultAppearance?.skin || 'dark',
+            density: appearance?.defaultAppearance?.density || 'comfortable',
+            fontSize: appearance?.defaultAppearance?.fontSize || 'medium',
+            language: appearance?.language || 'en',
+          },
+        };
+      }
+
+      function getResolvedAppearance() {
+        return state.data.appearance?.resolvedAppearance || {
+          skin: 'dark',
+          density: 'comfortable',
+          fontSize: 'medium',
+        };
+      }
+
+      function applyAppearance() {
+        const resolved = getResolvedAppearance();
+        document.body.dataset.skin = resolved.skin || 'dark';
+        document.body.dataset.density = resolved.density || 'comfortable';
+        document.body.dataset.fontSize = resolved.fontSize || 'medium';
+      }
+
+      function getCurrentLanguage() {
+        return state.data.appearance?.language || 'en';
+      }
+
+      function t(key) {
+        const language = getCurrentLanguage();
+        const dict = {
+          en: {
+            settings_appearance: 'Appearance',
+            settings_accounts: 'Accounts',
+            settings_memory: 'Memory',
+            settings_compaction: 'Compaction',
+            appearance_theme: 'Theme',
+            appearance_current_window: 'Current window',
+            appearance_new_window_default: 'New window default',
+            appearance_follow_default: 'Follow default',
+            appearance_dark: 'Dark',
+            appearance_light: 'Light',
+            appearance_theme_help_current: 'Only affects this conversation window.',
+            appearance_theme_help_default: 'New windows will use this theme by default.',
+            appearance_density: 'Density',
+            appearance_density_help_current: 'Controls spacing in the top bar, messages, and composer.',
+            appearance_density_help_default: 'New windows will use this density by default.',
+            appearance_comfortable: 'Comfortable',
+            appearance_compact: 'Compact',
+            appearance_font_size: 'Font size',
+            appearance_font_help_current: 'Controls the main text size across chat and settings.',
+            appearance_font_help_default: 'New windows will use this text size by default.',
+            appearance_small: 'Small',
+            appearance_medium: 'Medium',
+            appearance_large: 'Large',
+            appearance_language: 'Language',
+            appearance_language_label: 'Global language',
+            appearance_language_help: 'Applies across the product. Built-in prompt templates follow this language too.',
+            appearance_save: 'Save Appearance',
+            account_add: 'Add',
+            account_title: 'Accounts',
+            account_provider_added_all: 'All available providers are already added.',
+            account_empty: 'No accounts yet. Add one to start creating agents.',
+            account_default: 'Default',
+            account_set_default: 'Set as Default',
+            account_edit: 'Edit',
+            account_delete: 'Delete',
+            account_used_none: 'Not currently used by any agent',
+            account_used_count: 'Used by {count} agent{suffix}',
+            cli_ready: 'CLI ready',
+            cli_needs_setup: 'CLI needs setup',
+            cli_not_installed: 'CLI not installed',
+            cli_status_unknown: 'CLI status unknown',
+            cli_detail_ready: 'CLI is installed and ready on this machine.',
+            cli_detail_needs_setup: 'CLI is installed, but it is not ready yet. Open Terminal on this Mac, finish the local sign-in/setup flow, and make sure it can write its local session files before using this account.',
+            cli_detail_not_installed: 'CLI was not found on this machine. Install it on this Mac first, then come back and connect this account again.',
+            cli_detail_unknown: 'We could not confirm the local CLI state yet.',
+            account_added: 'added.',
+            account_added_chat: 'added. You can start chatting now.',
+            account_cli_not_installed: 'CLI is not installed on this Mac yet.',
+            account_cli_not_ready: 'CLI is installed but not ready yet. Finish the local sign-in/setup flow first.',
+            memory_rules: 'Memory Rules',
+            memory_n_help: 'The live session keeps the most recent N raw messages, counting both user and assistant messages. When the session reaches about 2N, the older N raw messages are compacted into one milestone.',
+            memory_m_help: 'When milestone count reaches about 2M, the older M milestones are compacted into one progression entry.',
+            memory_raw_prompt: 'Raw -> Milestone Prompt',
+            memory_progression_prompt: 'Milestone -> Progression Prompt',
+            memory_injection_prompt: 'Memory Injection Prompt',
+            memory_prompt_template: 'Prompt Template',
+            memory_raw_prompt_help: 'Used when compacting the older N raw session messages into one milestone. Available placeholder: {{raw_messages}}.',
+            memory_progression_prompt_help: 'Used when compacting the older M milestones into one progression. Available placeholder: {{milestones}}.',
+            memory_injection_prompt_help: 'Used only when an agent is missing shared memory. Available placeholders: {{memory_context}} and {{current_user_request}}.',
+            memory_save_nm: 'Save N / M',
+            memory_restore: 'Restore',
+            memory_save: 'Save',
+            compaction_runtime: 'Compaction Runtime',
+            compaction_mode: 'Mode',
+            compaction_mode_account: 'Existing account',
+            compaction_mode_token: 'Token',
+            compaction_mode_help: 'Choose a connected account or configure a direct API key workflow.',
+            compaction_account: 'Account',
+            compaction_account_help: 'Use one of the connected accounts to run compaction tasks.',
+            compaction_select_account: 'Select an account',
+            compaction_provider: 'Provider',
+            compaction_provider_help: 'Choose the hosted provider for direct token mode.',
+            compaction_model: 'Model',
+            compaction_model_help: 'Optional in account mode. Required in token mode.',
+            compaction_select_model: 'Select a model',
+            compaction_base_url: 'Base URL',
+            compaction_base_url_help: 'Optional. Use only if your provider requires a custom endpoint.',
+            compaction_api_key: 'API Key',
+            compaction_api_key_help: 'Saved securely for token mode.',
+            compaction_api_key_add: 'Add API Key',
+            compaction_api_key_update: 'Update API Key',
+            compaction_save: 'Save',
+          },
+          zh: {
+            settings_appearance: '外观',
+            settings_accounts: '账户',
+            settings_memory: '记忆',
+            settings_compaction: '压缩',
+            appearance_theme: '皮肤',
+            appearance_current_window: '当前窗口',
+            appearance_new_window_default: '新窗口默认',
+            appearance_follow_default: '跟随默认',
+            appearance_dark: '深色',
+            appearance_light: '浅色',
+            appearance_theme_help_current: '只影响这个会话窗口。',
+            appearance_theme_help_default: '以后新建窗口默认使用这个皮肤。',
+            appearance_density: '消息密度',
+            appearance_density_help_current: '控制顶部栏、消息区和输入区的整体松紧。',
+            appearance_density_help_default: '以后新建窗口默认使用这个密度。',
+            appearance_comfortable: '舒适',
+            appearance_compact: '紧凑',
+            appearance_font_size: '字体大小',
+            appearance_font_help_current: '控制聊天区和设置页主要文字大小。',
+            appearance_font_help_default: '以后新建窗口默认使用这个字号。',
+            appearance_small: '小',
+            appearance_medium: '中',
+            appearance_large: '大',
+            appearance_language: '语言',
+            appearance_language_label: '全局语言',
+            appearance_language_help: '作用于整个产品，内置 prompt 默认模板也会跟随这个语言。',
+            appearance_save: '保存外观设置',
+            account_add: '添加',
+            account_title: '账户',
+            account_provider_added_all: '所有可用 provider 都已经添加过了。',
+            account_empty: '还没有账户，先添加一个再开始创建 agent。',
+            account_default: '默认',
+            account_set_default: '设为默认',
+            account_edit: '编辑',
+            account_delete: '删除',
+            account_used_none: '当前没有被任何 agent 使用',
+            account_used_count: '已被 {count} 个 agent 使用',
+            cli_ready: 'CLI 已就绪',
+            cli_needs_setup: 'CLI 需要先完成设置',
+            cli_not_installed: 'CLI 未安装',
+            cli_status_unknown: 'CLI 状态未知',
+            cli_detail_ready: 'CLI 已安装，并且这台机器上已经可以正常使用。',
+            cli_detail_needs_setup: 'CLI 已安装，但还没有准备好。请先在这台 Mac 的 Terminal 中完成登录或初始化，并确认它能写入本地会话文件。',
+            cli_detail_not_installed: '这台机器上还没有找到对应的 CLI。请先安装，再回来重新连接这个账户。',
+            cli_detail_unknown: '暂时还无法确认本地 CLI 的状态。',
+            account_added: '已添加。',
+            account_added_chat: '已添加，现在可以开始聊天。',
+            account_cli_not_installed: 'CLI 还没有安装在这台机器上。',
+            account_cli_not_ready: 'CLI 已安装，但还没有准备好。请先完成本地登录或初始化。',
+            memory_rules: '记忆规则',
+            memory_n_help: '当前会话会保留最近的 N 条原始消息，用户和 assistant 消息都会计数。到大约 2N 时，较早的 N 条原始消息会被压缩成一条 milestone。',
+            memory_m_help: '当 milestone 数量达到大约 2M 时，较早的 M 条 milestone 会被压缩成一条 progression。',
+            memory_raw_prompt: '原始消息 -> Milestone Prompt',
+            memory_progression_prompt: 'Milestone -> Progression Prompt',
+            memory_injection_prompt: '记忆注入 Prompt',
+            memory_prompt_template: 'Prompt 模板',
+            memory_raw_prompt_help: '用于把较早的 N 条原始会话消息压缩成一条 milestone。可用占位符：{{raw_messages}}。',
+            memory_progression_prompt_help: '用于把较早的 M 条 milestone 压缩成一条 progression。可用占位符：{{milestones}}。',
+            memory_injection_prompt_help: '只有在 agent 缺少共享记忆时才会使用。可用占位符：{{memory_context}} 和 {{current_user_request}}。',
+            memory_save_nm: '保存 N / M',
+            memory_restore: '恢复默认',
+            memory_save: '保存',
+            compaction_runtime: '压缩运行时',
+            compaction_mode: '模式',
+            compaction_mode_account: '已有账户',
+            compaction_mode_token: 'Token 模式',
+            compaction_mode_help: '使用已连接账户，或直接配置 API Key 模式。',
+            compaction_account: '账户',
+            compaction_account_help: '使用一个已连接的账户来执行压缩任务。',
+            compaction_select_account: '选择一个账户',
+            compaction_provider: '提供方',
+            compaction_provider_help: '在 Token 模式下选择托管 provider。',
+            compaction_model: '模型',
+            compaction_model_help: '账户模式下可选，Token 模式下必填。',
+            compaction_select_model: '选择一个模型',
+            compaction_base_url: 'Base URL',
+            compaction_base_url_help: '可选，仅在 provider 需要自定义地址时填写。',
+            compaction_api_key: 'API Key',
+            compaction_api_key_help: '用于 Token 模式，会被安全保存。',
+            compaction_api_key_add: '添加 API Key',
+            compaction_api_key_update: '更新 API Key',
+            compaction_save: '保存',
+          },
+        };
+        const table = dict[language] || dict.en;
+        return table[key] || dict.en[key] || key;
+      }
+
+      function syncDraftAppearanceFromForm() {
+        const windowSkinField = document.querySelector('[name="appearance-window-skin"]');
+        const defaultSkinField = document.querySelector('[name="appearance-default-skin"]');
+        const windowDensityField = document.querySelector('[name="appearance-window-density"]');
+        const defaultDensityField = document.querySelector('[name="appearance-default-density"]');
+        const windowFontSizeField = document.querySelector('[name="appearance-window-font-size"]');
+        const defaultFontSizeField = document.querySelector('[name="appearance-default-font-size"]');
+        const defaultLanguageField = document.querySelector('[name="appearance-default-language"]');
+        ui.draftAppearance = {
+          ...(ui.draftAppearance || createAppearanceDraft(state.data.appearance)),
+          window: {
+            skin: windowSkinField instanceof HTMLSelectElement ? windowSkinField.value : ui.draftAppearance?.window?.skin || 'default',
+            density: windowDensityField instanceof HTMLSelectElement ? windowDensityField.value : ui.draftAppearance?.window?.density || 'default',
+            fontSize: windowFontSizeField instanceof HTMLSelectElement ? windowFontSizeField.value : ui.draftAppearance?.window?.fontSize || 'default',
+          },
+          defaults: {
+            skin: defaultSkinField instanceof HTMLSelectElement ? defaultSkinField.value : ui.draftAppearance?.defaults?.skin || 'dark',
+            density: defaultDensityField instanceof HTMLSelectElement ? defaultDensityField.value : ui.draftAppearance?.defaults?.density || 'comfortable',
+            fontSize: defaultFontSizeField instanceof HTMLSelectElement ? defaultFontSizeField.value : ui.draftAppearance?.defaults?.fontSize || 'medium',
+            language: defaultLanguageField instanceof HTMLSelectElement ? defaultLanguageField.value : ui.draftAppearance?.defaults?.language || 'en',
+          },
         };
       }
 
@@ -1884,6 +2390,28 @@ export class ConversationTabPanel {
         return Array.isArray(attachments) ? attachments.filter((item) => item?.path && item?.name) : [];
       }
 
+      function appendOptimisticUserMessage(rawContent, attachments) {
+        ui.optimisticMessages = [
+          ...(ui.optimisticMessages || []),
+          {
+            id: -Date.now(),
+            windowId: state.data.currentWindowId,
+            role: 'user',
+            kind: 'chat',
+            content: rawContent,
+            timestamp: new Date().toISOString(),
+            meta: {
+              displayContent: rawContent,
+              attachments: attachments.map((attachment) => ({
+                path: attachment.path,
+                name: attachment.name,
+                kind: attachment.kind,
+              })),
+            },
+          },
+        ];
+      }
+
       function setData(next) {
         rememberSettingsScroll();
         ui.responseElapsedByMessageId = ui.responseElapsedByMessageId || {};
@@ -1908,6 +2436,7 @@ export class ConversationTabPanel {
             )
           : false;
         state.data = next;
+        ui.optimisticMessages = [];
         if (next.initialScrollMode === 'bottom') {
           ui.pendingMessagesScrollMode = 'bottom';
           ui.pendingMessagesScrollTop = null;
@@ -1984,6 +2513,7 @@ export class ConversationTabPanel {
         ui.draftProgressionCompression = createProgressionCompressionDraft(next.memory.progressionCompression);
         ui.draftInjectionTemplate = createInjectionDraft(next.memory.config.memoryInjection);
         ui.draftCompactionRuntime = createCompactionRuntimeDraft(next.memory.compactionRuntime);
+        ui.draftAppearance = createAppearanceDraft(next.appearance);
         if (ui.modal !== 'renameConversation') {
           ui.draftConversationTitle = next.snapshot.title ?? '';
         }
@@ -2050,6 +2580,46 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
             run() {
               ui.slashQuery = '';
               openOverlay('agents');
+            },
+          },
+          {
+            command: '/accounts',
+            detail: 'Open Settings → Accounts',
+            hint: 'Settings',
+            run() {
+              ui.slashQuery = '';
+              ui.page = 'settings';
+              ui.settingsSection = 'accounts';
+            },
+          },
+          {
+            command: '/appearance',
+            detail: 'Open Settings → Appearance',
+            hint: 'Settings',
+            run() {
+              ui.slashQuery = '';
+              ui.page = 'settings';
+              ui.settingsSection = 'appearance';
+            },
+          },
+          {
+            command: '/memory',
+            detail: 'Open Settings → Memory',
+            hint: 'Settings',
+            run() {
+              ui.slashQuery = '';
+              ui.page = 'settings';
+              ui.settingsSection = 'memory';
+            },
+          },
+          {
+            command: '/compaction',
+            detail: 'Open Settings → Compaction',
+            hint: 'Settings',
+            run() {
+              ui.slashQuery = '';
+              ui.page = 'settings';
+              ui.settingsSection = 'compaction';
             },
           },
         ];
@@ -2137,8 +2707,22 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
         textarea.style.height = Math.min(textarea.scrollHeight, 132) + 'px';
       }
 
-      function setSettingsNotice(message, tone = 'info') {
-        ui.settingsNotice = { message, tone };
+      function clearSettingsNotice() {
+        if (ui.settingsNoticeTimer) {
+          clearTimeout(ui.settingsNoticeTimer);
+          ui.settingsNoticeTimer = null;
+        }
+        ui.settingsNotice = null;
+      }
+
+      function setSettingsNotice(message, tone = 'info', section = ui.settingsSection) {
+        clearSettingsNotice();
+        ui.settingsNotice = { message, tone, section };
+        ui.settingsNoticeTimer = setTimeout(() => {
+          ui.settingsNotice = null;
+          ui.settingsNoticeTimer = null;
+          render();
+        }, 2200);
       }
 
       function appendInlineSystemMessage(content) {
@@ -2441,6 +3025,7 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
             kind: attachment.kind,
           })),
         });
+        appendOptimisticUserMessage(rawContent, attachments);
         resetComposerAfterSend();
         closeModalState();
         render();
@@ -2460,7 +3045,7 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
           const selectedAccountId = accountSelect instanceof HTMLSelectElement ? accountSelect.value : d.accountId;
           const selectedAccount = getAccountById(selectedAccountId);
           if (!selectedAccount) {
-            showToast('Connect an account before creating an agent.', 'error');
+            showToast('Add an account before creating an agent.', 'error');
             return;
           }
           if (
@@ -2666,7 +3251,7 @@ ${CONVERSATION_TAB_CHAT_HELPERS}
             : 'Message ' + (currentAgent.displayName || currentAgent.roleLabel) + '…'
           : state.data.accounts.length > 0
             ? 'Create an agent or choose a default account in Settings…'
-            : 'Connect an account in Settings first…';
+            : 'Add an account in Settings first…';
         const slashItems = getFilteredSlashCommands();
         const replyInFlight = isReplyInFlight();
         const showSlashMenu = (ui.slashQuery || ui.slashMenuPinned) && slashItems.length > 0;
@@ -2748,8 +3333,9 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           ? (currentAgent.displayName || currentAgent.roleLabel)
           : state.data.accounts.length > 0
             ? 'Choose Agent'
-            : 'Connect Account';
+            : 'Add Account';
         const currentProvider = currentAgent?.provider || state.data.accounts[0]?.provider || 'claudecode-cli';
+        applyAppearance();
         const root = document.getElementById('app');
         root.innerHTML = renderAppShell(currentAgentName, currentProvider);
         if (ui.page === 'settings') {
@@ -2794,6 +3380,15 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           !rawTarget.closest('[data-action="select-conversation"]')
         ) {
           closeConversationMenu();
+          render();
+          if (!target) return;
+        }
+        if (
+          ui.accountAddMenuOpen &&
+          !rawTarget.closest('.settings-add-anchor') &&
+          !rawTarget.closest('[data-action="toggle-add-account-menu"]')
+        ) {
+          ui.accountAddMenuOpen = false;
           render();
           if (!target) return;
         }
@@ -2889,16 +3484,26 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           return;
         }
         if (action === 'show-settings-accounts') {
+          clearSettingsNotice();
           ui.settingsSection = 'accounts';
           render();
           return;
         }
+        if (action === 'show-settings-appearance') {
+          clearSettingsNotice();
+          ui.draftAppearance = createAppearanceDraft(state.data.appearance);
+          ui.settingsSection = 'appearance';
+          render();
+          return;
+        }
         if (action === 'show-settings-memory') {
+          clearSettingsNotice();
           ui.settingsSection = 'memory';
           render();
           return;
         }
         if (action === 'show-settings-compaction') {
+          clearSettingsNotice();
           ui.draftCompactionRuntime = createCompactionRuntimeDraft(state.data.memory.compactionRuntime);
           ui.settingsSection = 'compaction';
           render();
@@ -3005,6 +3610,28 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           showToast('Default account updated.', 'success');
           return;
         }
+        if (action === 'toggle-add-account-menu') {
+          ui.accountAddMenuOpen = !ui.accountAddMenuOpen;
+          render();
+          return;
+        }
+        if (action === 'add-account-provider') {
+          const provider = target.getAttribute('data-provider');
+          if (!provider) {
+            return;
+          }
+          ui.accountAddMenuOpen = false;
+          ui._pendingCliAccount = {
+            provider,
+            connectionKind: 'cli',
+            displayName: getDefaultAccountName(provider, 'cli'),
+            description: '',
+          };
+          showToast('Checking ' + getProviderDisplayName(provider) + '...', 'info');
+          render();
+          post('cli/check', { provider });
+          return;
+        }
         if (action === 'delete-account') {
           ui.deleteAccountId = target.getAttribute('data-account-id');
           ui.confirmChoice = 'no';
@@ -3040,15 +3667,7 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           return;
         }
         if (action === 'open-add-account') {
-          ui.page = 'connection';
-          ui.connectionFlow = {
-            step: 0,
-            provider: '',
-            connectionKind: 'cli',
-            displayName: '',
-            credentialInput: '',
-            messages: [{ role: 'system', content: 'Choose which local CLI provider you want to connect.' }],
-          };
+          ui.accountAddMenuOpen = true;
           render();
           return;
         }
@@ -3146,6 +3765,25 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           showToast('Memory batching updated.', 'success');
           return;
         }
+        if (action === 'save-appearance') {
+          syncDraftAppearanceFromForm();
+          const windowDraft = ui.draftAppearance?.window || {};
+          const defaultDraft = ui.draftAppearance?.defaults || {};
+          post('appearance/saveWindow', {
+            skin: windowDraft.skin === 'default' ? undefined : windowDraft.skin,
+            density: windowDraft.density === 'default' ? undefined : windowDraft.density,
+            fontSize: windowDraft.fontSize === 'default' ? undefined : windowDraft.fontSize,
+          });
+          post('appearance/saveDefaults', {
+            skin: defaultDraft.skin,
+            density: defaultDraft.density,
+            fontSize: defaultDraft.fontSize,
+            language: defaultDraft.language,
+          });
+          setSettingsNotice('Appearance updated.', 'success');
+          showToast('Appearance updated.', 'success');
+          return;
+        }
         if (action === 'save-primary-profile') {
           const promptTemplate = document.querySelector('[name="profile-prompt"]').value;
           const current = state.data.memory.primaryProfile;
@@ -3227,7 +3865,7 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
             return;
           }
           if (targetType === 'account' && !accountId) {
-            showToast('Select an account for compaction.', 'error');
+            showToast(t('compaction_select_account'), 'error');
             return;
           }
           if (targetType === 'direct' && !provider) {
@@ -3608,6 +4246,13 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
         if (action === 'compaction-model-changed') {
           syncDraftCompactionRuntimeFromForm();
           render();
+          return;
+        }
+        if (target.matches(
+          '[name="appearance-window-skin"], [name="appearance-default-skin"], [name="appearance-window-density"], [name="appearance-default-density"], [name="appearance-window-font-size"], [name="appearance-default-font-size"], [name="appearance-default-language"]'
+        )) {
+          syncDraftAppearanceFromForm();
+          render();
         }
       });
 
@@ -3867,13 +4512,22 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           return;
         }
         if (message?.type === 'account/saved') {
-          ui.page = 'chat';
+          ui.page = 'settings';
+          ui.settingsSection = 'accounts';
           ui.connectionFlow = null;
+          ui.accountAddMenuOpen = false;
           const linkedAgent = state.data.snapshot.agents.find((agent) => agent.accountId === message.payload.accountId);
+          setSettingsNotice(
+            linkedAgent
+              ? message.payload.displayName + ' added. You can start chatting now.'
+              : message.payload.displayName + ' added.',
+            'success',
+            'accounts'
+          );
           showToast(
             linkedAgent
-              ? message.payload.displayName + ' connected. You can start chatting now.'
-              : message.payload.displayName + ' connected.',
+              ? message.payload.displayName + ' added. You can start chatting now.'
+              : message.payload.displayName + ' added.',
             'success'
           );
           render();
@@ -3885,21 +4539,10 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           const label = getProviderDisplayName(provider);
           if (status === 'not_installed') {
             if (pendingAccount) {
-              ui.connectionFlow = {
-                ...ui.connectionFlow,
-                step: 1,
-                displayName: pendingAccount.displayName,
-                messages: [
-                  ...(ui.connectionFlow?.messages ?? []),
-                  {
-                    role: 'system',
-                    content:
-                      label +
-                      ' CLI was not found on this machine. Install it on this Mac, then press Continue again to retry this connection.',
-                  },
-                ],
-              };
               ui._pendingCliAccount = null;
+              ui.page = 'settings';
+              ui.settingsSection = 'accounts';
+              setSettingsNotice(label + ' CLI is not installed on this Mac yet.', 'error', 'accounts');
               showToast(label + ' CLI is not installed yet.', 'error');
               render();
               return;
@@ -3910,21 +4553,11 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
             ui._pendingCliAccount = null;
           } else if (status === 'installed_not_authenticated') {
             if (pendingAccount) {
-              ui.connectionFlow = {
-                ...ui.connectionFlow,
-                step: 1,
-                displayName: pendingAccount.displayName,
-                messages: [
-                  ...(ui.connectionFlow?.messages ?? []),
-                  {
-                    role: 'system',
-                    content:
-                      label +
-                      ' CLI is installed but not ready yet. Open Terminal on this Mac, finish the local sign-in/setup flow, and make sure it can write its local session files, then press Continue again.',
-                  },
-                ],
-              };
               ui._pendingCliAccount = null;
+              ui.page = 'settings';
+              ui.settingsSection = 'accounts';
+              setSettingsNotice(label + ' ' + t('account_cli_not_ready'), 'error', 'accounts');
+              showToast(label + ' ' + t('cli_needs_setup'), 'error');
               render();
               return;
             }
@@ -3939,8 +4572,7 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
                 {
                   role: 'system',
                   content:
-                    label +
-                    ' CLI is installed but not ready yet. Open Terminal on this Mac, complete the local sign-in/setup flow, and make sure it can write its local session files first.',
+                    label + ' ' + t('cli_detail_needs_setup'),
                 },
               ],
             };
