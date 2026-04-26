@@ -1,0 +1,108 @@
+{
+  "name": "vs-plugin",
+  "displayName": "VS Plugin",
+  "version": "0.0.1",
+  "private": true,
+  "description": "VS Code multi-agent conversation tab plugin",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension/activate.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "vs-plugin.openConversationTab",
+        "title": "VS Plugin: Open Conversation Tab"
+      },
+      {
+        "command": "vs-plugin.hello",
+        "title": "VS Plugin: Hello"
+      },
+      {
+        "command": "vs-plugin.seedDemo",
+        "title": "VS Plugin: Seed Demo Data"
+      },
+      {
+        "command": "vs-plugin.runCompression",
+        "title": "VS Plugin: Run Compression Worker"
+      },
+      {
+        "command": "vs-plugin.inspectState",
+        "title": "VS Plugin: Inspect State"
+      },
+      {
+        "command": "vs-plugin.syncAgents",
+        "title": "VS Plugin: Sync Agents"
+      },
+      {
+        "command": "vs-plugin.setBridgeManualPolicy",
+        "title": "VS Plugin: Set Bridge Policy Manual"
+      },
+      {
+        "command": "vs-plugin.setBridgeAutoApprovePolicy",
+        "title": "VS Plugin: Set Bridge Policy Auto Approve"
+      },
+      {
+        "command": "vs-plugin.setBridgeAutoRejectPolicy",
+        "title": "VS Plugin: Set Bridge Policy Auto Reject"
+      },
+      {
+        "command": "vs-plugin.createBridgeTask",
+        "title": "VS Plugin: Create Bridge Task"
+      },
+      {
+        "command": "vs-plugin.inspectBridge",
+        "title": "VS Plugin: Inspect Bridge Tasks"
+      },
+      {
+        "command": "vs-plugin.inspectBridgeReviewQueue",
+        "title": "VS Plugin: Inspect Bridge Review Queue"
+      },
+      {
+        "command": "vs-plugin.ingestBridgeResults",
+        "title": "VS Plugin: Ingest Bridge Results"
+      },
+      {
+        "command": "vs-plugin.approveBridgeResults",
+        "title": "VS Plugin: Approve Bridge Results"
+      },
+      {
+        "command": "vs-plugin.rejectBridgeResults",
+        "title": "VS Plugin: Reject Bridge Results"
+      },
+      {
+        "command": "vs-plugin.mockBridgeResult",
+        "title": "VS Plugin: Mock Bridge Result"
+      },
+      {
+        "command": "vs-plugin.runBridgeExecutor",
+        "title": "VS Plugin: Run Bridge Executor"
+      },
+      {
+        "command": "vs-plugin.runMockBridgeCycle",
+        "title": "VS Plugin: Run Mock Bridge Cycle"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "@types/vscode": "^1.100.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.9.0"
+  }
+}
