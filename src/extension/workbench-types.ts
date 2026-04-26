@@ -61,6 +61,18 @@ export type WebviewCommand =
       payload: {
         content: string
         displayContent?: string
+        finalContent?: string
+        attachments?: Array<{
+          path: string
+          name: string
+          kind: "file" | "image"
+        }>
+      }
+    }
+  | {
+      type: "chat/buildFinalSendPreview"
+      payload: {
+        content: string
         attachments?: Array<{
           path: string
           name: string
@@ -225,6 +237,12 @@ export type WebviewEvent =
           name: string
           kind: "file" | "image"
         }>
+      }
+    }
+  | {
+      type: "chat/finalSendPreviewReady"
+      payload: {
+        content: string
       }
     }
   | {

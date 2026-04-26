@@ -110,6 +110,7 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
               \${!isConnection ? h\`
                 \${renderAgentOverlay()}
                 \${renderResumeOverlay()}
+                \${renderFinalSendPreviewModal()}
                 \${renderCreateAgentModal()}
                 \${renderEditAgentModal()}
                 \${renderDeleteConversationModal()}

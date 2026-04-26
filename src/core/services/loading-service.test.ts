@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { buildLoadPlanFromResolvedData, type BuildLoadPlanFromResolvedDataInput } from "./loading-service"
+import { openDatabase } from "../stores/db"
+import { AgentStore } from "../stores/agent-store"
+import { BackgroundStore } from "../stores/background-store"
+import { ConfigStore } from "../stores/config-store"
+import { HistoryStore } from "../stores/history-store"
+import { MessageStore } from "../stores/message-store"
+import { buildLoadPlanFromResolvedData, LoadingService, type BuildLoadPlanFromResolvedDataInput } from "./loading-service"
 
 describe("loading-service legacy load plan builder", () => {
   it("loads a progression when any part of its source range is uncovered", () => {
@@ -77,5 +83,61 @@ describe("loading-service legacy load plan builder", () => {
 
     const plan = buildLoadPlanFromResolvedData(input)
     expect(plan.context.background?.version).toBe(2)
+  })
+
+  it("does not inject a placeholder background with no source ranges on the first message", () => {
+    const database = openDatabase(":memory:")
+    const agentStore = new AgentStore(database)
+    const backgroundStore = new BackgroundStore(database)
+    const historyStore = new HistoryStore(database)
+    const messageStore = new MessageStore(database)
+    const configStore = new ConfigStore(database)
+
+    agentStore.upsert({
+      instanceId: "agent-1",
+      windowId: "window-1",
+      provider: "mock",
+      connectionKind: "cli",
+      roleLabel: "test",
+      displayName: "test",
+      coverage: [],
+      loadProgress: {
+        lastSyncedAt: "2026-01-01T00:00:00.000Z",
+        loadedProgressionIds: [],
+        loadedEventIds: [],
+        loadedMilestoneIds: [],
+      },
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    })
+
+    backgroundStore.upsert("window-1", {
+      version: 1,
+      summary: "VS Code multi-agent collaboration plugin project.",
+      sourceMessageRanges: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    })
+
+    messageStore.insert({
+      id: 1,
+      windowId: "window-1",
+      role: "user",
+      kind: "chat",
+      content: "First real message",
+      timestamp: "2026-01-01T00:00:00.000Z",
+    })
+
+    const service = new LoadingService(
+      agentStore,
+      backgroundStore,
+      historyStore,
+      messageStore,
+      configStore
+    )
+
+    const plan = service.buildLoadPlan({ instanceId: "agent-1" })
+    expect(plan.context.background).toBeNull()
+    expect(plan.context.rawMessages).toHaveLength(1)
   })
 })

@@ -11,6 +11,8 @@ import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import { hasUncoveredRange, mergeCoverageRanges } from "../rules/coverage-rules"
 import { nowIso } from "../../shared/time"
 
+const DEFAULT_PLACEHOLDER_BACKGROUND_SUMMARY = "VS Code multi-agent collaboration plugin project."
+
 export interface BuildLoadPlanInput {
   instanceId: string
 }
@@ -105,6 +107,10 @@ export class LoadingService {
       return null
     }
 
+    if (!isInjectableBackground(background)) {
+      return null
+    }
+
     if (background.version !== agent.loadProgress.loadedBackgroundVersion) {
       return background
     }
@@ -115,13 +121,16 @@ export class LoadingService {
     ) {
       return background
     }
-
-    if (background.sourceMessageRanges.length === 0) {
-      return null
-    }
-
     return null
   }
+}
+
+function isInjectableBackground(background: ProjectBackground): boolean {
+  if (background.sourceMessageRanges.length > 0) {
+    return true
+  }
+
+  return background.summary.trim() !== DEFAULT_PLACEHOLDER_BACKGROUND_SUMMARY
 }
 
 export interface BuildLoadPlanFromResolvedDataInput {

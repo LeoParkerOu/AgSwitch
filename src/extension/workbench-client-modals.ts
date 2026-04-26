@@ -1,4 +1,37 @@
 export const CONVERSATION_TAB_MODAL_HELPERS = `
+      function renderFinalSendPreviewModal() {
+        if (ui.modal !== 'finalSendPreview') {
+          return h\`<div class="modal-root"></div>\`;
+        }
+        const preview = ui.finalSendPreview || {};
+        return h\`
+          <div class="modal-root open final-send-preview-root">
+            <div class="modal final-send-dialog-window">
+              <div class="final-send-dialog-header">
+                <div data-final-send-drag-handle="true" class="final-send-dialog-drag-region">
+                  <h3>Final Send Draft</h3>
+                  <div class="modal-hint">This is the actual content that will be sent to the current agent.</div>
+                </div>
+                <button type="button" class="inline-button final-send-close-button" data-action="close-modal" aria-label="Close final send preview">×</button>
+              </div>
+              <div class="field">
+                <label>Final Content</label>
+                <textarea
+                  class="final-send-editor"
+                  name="final-send-preview-editor"
+                  placeholder="Final content will appear here..."
+                  \${preview.loading ? 'disabled' : ''}
+                >\${escapeHtml(preview.draftContent || '')}</textarea>
+              </div>
+              <div class="modal-actions">
+                <button class="inline-button" data-action="close-modal">Cancel</button>
+                <button class="inline-button" data-action="submit-final-send-preview" \${preview.loading ? 'disabled' : ''}>Send</button>
+              </div>
+            </div>
+          </div>
+        \`;
+      }
+
       function renderCreateAgentModal() {
         if (ui.modal !== 'createAgent') {
           return h\`<div class="modal-root"></div>\`;

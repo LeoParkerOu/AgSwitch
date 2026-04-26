@@ -3,7 +3,7 @@ import { openDatabase } from "../stores/db"
 import { AgentStore } from "../stores/agent-store"
 import { MessageStore } from "../stores/message-store"
 import { ProjectStore } from "../stores/project-store"
-import { CliAgentService } from "./cli-agent-service"
+import { buildAttachmentAugmentedContent, CliAgentService } from "./cli-agent-service"
 import type { LoadPlan } from "../types/load"
 import { HistoryStore } from "../stores/history-store"
 import { ConfigStore } from "../stores/config-store"
@@ -12,8 +12,24 @@ import { CompressionSchedulerService } from "./compression-scheduler-service"
 import { CompressionJobStore } from "../stores/compression-job-store"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import { nowIso } from "../../shared/time"
+import type { Message } from "../types/memory"
 
 describe("cli-agent-service", () => {
+  it("builds attachment prompt content without polluting the stored raw user message shape", () => {
+    expect(
+      buildAttachmentAugmentedContent("Please review these.", [
+        { path: "/tmp/diagram.png", name: "diagram.png", kind: "image" },
+        { path: "/tmp/spec.md", name: "spec.md", kind: "file" },
+      ])
+    ).toContain("Attached local context:")
+    expect(
+      buildAttachmentAugmentedContent("Please review these.", [
+        { path: "/tmp/diagram.png", name: "diagram.png", kind: "image" },
+        { path: "/tmp/spec.md", name: "spec.md", kind: "file" },
+      ])
+    ).toContain("Please review these.")
+  })
+
   it("throws when a CLI adapter returns no text instead of persisting an empty assistant message", async () => {
     const database = openDatabase(":memory:")
     const agentStore = new AgentStore(database)
@@ -389,6 +405,8 @@ describe("cli-agent-service", () => {
     expect(historyStore.listRawEntries("window-1").map((message) => message.content)).toEqual([
       "Earlier message",
     ])
+    const updatedAgent = agentStore.getByInstanceId("claude-cli-1")
+    expect(updatedAgent?.coverage.some((entry) => entry.startMessageId === 2 && entry.endMessageId === 2)).toBe(true)
   })
 
   it("sends the user message directly when there is no missing memory context", async () => {
@@ -462,5 +480,169 @@ describe("cli-agent-service", () => {
     await service.sendMessage("window-1", "claude-cli-1", "Just answer this.", () => {})
 
     expect(prompts).toEqual(["Just answer this."])
+  })
+
+  it("can build a final preview prompt from raw content plus attachments", () => {
+    const database = openDatabase(":memory:")
+    const agentStore = new AgentStore(database)
+    const messageStore = new MessageStore(database)
+    const configStore = new ConfigStore(database)
+    const projectStore = new ProjectStore(database)
+
+    agentStore.upsert({
+      instanceId: "claude-cli-1",
+      windowId: "window-1",
+      provider: "claude",
+      connectionKind: "cli",
+      roleLabel: "Claude Agent",
+      displayName: "Claude Agent",
+      accountId: "acct-claude-cli",
+      accountName: "Claude CLI",
+      coverage: [],
+      loadProgress: {
+        lastSyncedAt: "2026-04-23T00:00:00.000Z",
+        loadedProgressionIds: [],
+        loadedEventIds: [],
+        loadedMilestoneIds: [],
+      },
+      createdAt: "2026-04-23T00:00:00.000Z",
+      updatedAt: "2026-04-23T00:00:00.000Z",
+    })
+
+    const service = new CliAgentService(agentStore, messageStore, configStore, projectStore, {
+      buildLoadPlan: vi.fn(() => undefined),
+      markPlanApplied: vi.fn(),
+    } as any)
+
+    const prompt = service.buildFinalPrompt("window-1", "claude-cli-1", "Use these files.", [
+      { path: "/tmp/a.png", name: "a.png", kind: "image" },
+      { path: "/tmp/b.md", name: "b.md", kind: "file" },
+    ])
+
+    expect(prompt).toContain("Attached local context:")
+    expect(prompt).toContain("/tmp/a.png")
+    expect(prompt).toContain("/tmp/b.md")
+    expect(prompt).toContain("Use these files.")
+  })
+
+  it("does not re-inject the same agent's own last assistant reply on the next turn", async () => {
+    const database = openDatabase(":memory:")
+    const agentStore = new AgentStore(database)
+    const messageStore = new MessageStore(database)
+    const configStore = new ConfigStore(database)
+    const projectStore = new ProjectStore(database)
+    const historyStore = new HistoryStore(database)
+    const memoryService = new MemoryService(messageStore, historyStore, configStore)
+
+    projectStore.upsert({
+      windowId: "window-1",
+      title: "Test",
+      pinned: false,
+      projectPath: "/workspace/project-a",
+      createdAt: "2026-04-23T00:00:00.000Z",
+      updatedAt: "2026-04-23T00:00:00.000Z",
+    })
+
+    agentStore.upsert({
+      instanceId: "claude-cli-1",
+      windowId: "window-1",
+      provider: "claude",
+      connectionKind: "cli",
+      roleLabel: "Claude Agent",
+      displayName: "Claude Agent",
+      accountId: "acct-claude-cli",
+      accountName: "Claude CLI",
+      coverage: [],
+      loadProgress: {
+        lastSyncedAt: "2026-04-23T00:00:00.000Z",
+        loadedProgressionIds: [],
+        loadedEventIds: [],
+        loadedMilestoneIds: [],
+      },
+      createdAt: "2026-04-23T00:00:00.000Z",
+      updatedAt: "2026-04-23T00:00:00.000Z",
+    })
+
+    messageStore.insert({
+      id: 1,
+      windowId: "window-1",
+      role: "user",
+      kind: "chat",
+      content: "First message",
+      timestamp: "2026-04-23T00:00:00.000Z",
+    })
+
+    const plan = {
+      agent: agentStore.getByInstanceId("claude-cli-1")!,
+      context: {
+        background: null,
+        progressions: [],
+        events: [],
+        milestones: [],
+        rawMessages: messageStore.listByWindow("window-1"),
+      },
+      reason: "initial sync",
+    }
+
+    const loadingService = {
+      buildLoadPlan: vi
+        .fn()
+        .mockReturnValueOnce(plan)
+        .mockImplementation(() => ({
+          agent: agentStore.getByInstanceId("claude-cli-1")!,
+          context: {
+            background: null,
+            progressions: [],
+            events: [],
+            milestones: [],
+            rawMessages: messageStore
+              .listByWindow("window-1")
+              .filter((message: Message) =>
+                !agentStore
+                  .getByInstanceId("claude-cli-1")!
+                  .coverage.some(
+                    (entry) => entry.startMessageId <= message.id && entry.endMessageId >= message.id
+                  )
+              ),
+          },
+          reason: "follow-up sync",
+        })),
+      markPlanApplied: vi.fn((inputPlan) => {
+        const latestAgent = agentStore.getByInstanceId("claude-cli-1")!
+        latestAgent.coverage = [
+          ...latestAgent.coverage,
+          ...inputPlan.context.rawMessages.map((message: Message) => ({
+            startMessageId: message.id,
+            endMessageId: message.id,
+            via: "raw" as const,
+            sourceId: String(message.id),
+          })),
+        ]
+        agentStore.upsert(latestAgent)
+        return latestAgent
+      }),
+    }
+
+    const service = new CliAgentService(
+      agentStore,
+      messageStore,
+      configStore,
+      projectStore,
+      loadingService as any,
+      memoryService
+    )
+
+    ;(service as any).adapters["claude"] = {
+      provider: "claude",
+      async *sendMessage() {
+        yield { type: "text" as const, content: "Assistant reply" }
+        yield { type: "done" as const }
+      },
+    }
+
+    await service.sendMessage("window-1", "claude-cli-1", "First message", () => {})
+
+    const followUpPrompt = service.buildFinalPrompt("window-1", "claude-cli-1", "Second message")
+    expect(followUpPrompt).toBe("Second message")
   })
 })

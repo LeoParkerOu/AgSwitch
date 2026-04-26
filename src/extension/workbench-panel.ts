@@ -18,7 +18,7 @@ import {
 
 export class ConversationTabPanel {
   private static readonly panelsByWindowId = new Map<string, Set<ConversationTabPanel>>()
-  private static readonly HTML_VERSION = 14
+  private static readonly HTML_VERSION = 17
   private initialized = false
 
   private static registerPanel(windowId: string, panel: ConversationTabPanel): void {
@@ -323,7 +323,10 @@ export class ConversationTabPanel {
       void this.maybeRunCli(
         this.currentWindowId,
         this.currentAgentId,
-        message.payload.content
+        message.payload.content,
+        message.payload.attachments ?? [],
+        result.appendedMessageId,
+        message.payload.finalContent
       )
     }
   }
@@ -356,7 +359,10 @@ export class ConversationTabPanel {
   private async maybeRunCli(
     windowId: string,
     instanceId: string,
-    content: string
+    rawContent: string,
+    attachments: Array<{ path: string; name: string; kind: "file" | "image" }>,
+    currentUserMessageId?: number,
+    finalContentOverride?: string
   ): Promise<void> {
     const { getOrCreatePluginApp } = await import("../core/app/plugin-app")
     const app = getOrCreatePluginApp(this.context)
@@ -387,7 +393,16 @@ export class ConversationTabPanel {
     }
 
     try {
-      const result = await app.services.cliAgent.sendMessage(windowId, instanceId, content, async (chunk) => {
+      const finalContent =
+        finalContentOverride ??
+        app.services.cliAgent.buildFinalPrompt(
+          windowId,
+          instanceId,
+          rawContent,
+          attachments,
+          currentUserMessageId
+        )
+      const result = await app.services.cliAgent.sendMessage(windowId, instanceId, finalContent, async (chunk) => {
         await this.panel.webview.postMessage({
           type: "chat/streamChunk",
           payload: { instanceId, chunk },
@@ -1260,6 +1275,43 @@ export class ConversationTabPanel {
         border-radius: 18px;
         padding: 18px;
       }
+      .final-send-preview-root {
+        align-items: stretch;
+        justify-content: stretch;
+        background: rgba(0, 0, 0, 0.18);
+      }
+      .final-send-dialog-window {
+        position: absolute;
+        width: min(920px, calc(100vw - 48px));
+        max-width: calc(100vw - 48px);
+        padding: 18px;
+      }
+      .final-send-dialog-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .final-send-dialog-drag-region {
+        flex: 1 1 auto;
+        cursor: move;
+        user-select: none;
+      }
+      .final-send-close-button {
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0;
+        font-size: 20px;
+        line-height: 1;
+      }
+      .final-send-editor {
+        min-height: 380px;
+        resize: vertical;
+        line-height: 1.6;
+        font-size: 13px;
+        font-family: var(--vscode-editor-font-family, var(--vscode-font-family, ui-monospace, SFMono-Regular, Menlo, monospace));
+      }
       .modal h3 {
         margin: 0 0 16px;
       }
@@ -1480,6 +1532,14 @@ export class ConversationTabPanel {
         shouldFocusComposer: false,
         conversationMenu: null,
         suppressNextOverlayScrollClose: false,
+        finalSendPreview: {
+          loading: false,
+          rawContent: '',
+          draftContent: '',
+          positionX: null,
+          positionY: null,
+        },
+        finalSendPreviewDrag: null,
       };
 
       const state = {
@@ -1723,29 +1783,93 @@ export class ConversationTabPanel {
         }
       }
 
-      function buildComposerMessageContent(content) {
-        const trimmedContent = String(content || '').trim();
+      function getComposerPayload() {
+        const textarea = document.querySelector('.composer textarea[name="message"]');
+        const rawContent = textarea instanceof HTMLTextAreaElement
+          ? textarea.value.trim()
+          : String(ui.composerText || '').trim();
         const attachments = Array.isArray(ui.composerAttachments) ? ui.composerAttachments : [];
-        if (attachments.length === 0) {
-          return trimmedContent;
+        return { rawContent, attachments };
+      }
+
+      function resetComposerAfterSend() {
+        const textarea = document.querySelector('.composer textarea[name="message"]');
+        ui.slashQuery = '';
+        ui.slashIndex = 0;
+        ui.slashMenuPinned = false;
+        ui.composerText = '';
+        ui.composerAttachments = [];
+        ui.composerSelectionStart = 0;
+        ui.composerSelectionEnd = 0;
+        if (textarea instanceof HTMLTextAreaElement) {
+          textarea.value = '';
         }
-        const imagePaths = attachments.filter((item) => item.kind === 'image').map((item) => item.path);
-        const filePaths = attachments.filter((item) => item.kind !== 'image').map((item) => item.path);
-        const lines = ['Attached local context:'];
-        if (imagePaths.length > 0) {
-          lines.push('Images:');
-          imagePaths.forEach((path) => lines.push('- ' + path));
+      }
+
+      function resetFinalSendPreview() {
+        ui.finalSendPreview = {
+          loading: false,
+          rawContent: '',
+          draftContent: '',
+          positionX: null,
+          positionY: null,
+        };
+        ui.finalSendPreviewDrag = null;
+      }
+
+      function applyFinalSendPreviewPosition() {
+        const dialog = document.querySelector('.final-send-dialog-window');
+        if (!(dialog instanceof HTMLElement)) return;
+        const { positionX, positionY } = ui.finalSendPreview || {};
+        if (typeof positionX === 'number' && typeof positionY === 'number') {
+          dialog.style.left = positionX + 'px';
+          dialog.style.top = positionY + 'px';
+          dialog.style.transform = 'none';
+          return;
         }
-        if (filePaths.length > 0) {
-          lines.push('Files:');
-          filePaths.forEach((path) => lines.push('- ' + path));
+        dialog.style.left = '50%';
+        dialog.style.top = '50%';
+        dialog.style.transform = 'translate(-50%, -50%)';
+      }
+
+      function openFinalSendPreview() {
+        const { rawContent, attachments } = getComposerPayload();
+        if (!rawContent && attachments.length === 0) return;
+        if (!state.data.currentAgentId) {
+          showToast('Create or switch to an agent before previewing the final message.', 'error');
+          return;
         }
-        if (trimmedContent) {
-          lines.push('', trimmedContent);
-        } else {
-          lines.push('', 'Use the attached local context for this request.');
+        const currentAgent = getCurrentAgent();
+        const currentAccount = getCurrentAgentAccount();
+        if (
+          currentAgent &&
+          currentAccount &&
+          currentAccount.connectionKind === 'cli' &&
+          currentAccount.cliStatus !== 'installed_authenticated'
+        ) {
+          const detail = getCliStatusDetail(currentAccount.provider, currentAccount.cliStatus);
+          appendInlineSystemMessage(detail);
+          showToast(detail, 'error');
+          render();
+          return;
         }
-        return lines.join('\\n');
+        ui.finalSendPreview = {
+          loading: true,
+          rawContent,
+          draftContent: '',
+          positionX: null,
+          positionY: null,
+        };
+        ui.modal = 'finalSendPreview';
+        render();
+        post('chat/buildFinalSendPreview', {
+          content: rawContent,
+          attachments: attachments.map((attachment) => ({
+            path: attachment.path,
+            name: attachment.name,
+            kind: attachment.kind,
+          })),
+        });
       }
 
       function getUserMessageDisplayContent(message) {
@@ -1793,7 +1917,6 @@ export class ConversationTabPanel {
           ui.composerAttachments = [];
           ui.composerSelectionStart = 0;
           ui.composerSelectionEnd = 0;
-          closePreviewEditor();
           ui.pendingMessagesScrollMode = 'bottom';
           ui.pendingMessagesScrollTop = null;
           ui.slashQuery = '';
@@ -2117,6 +2240,11 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
           focusSelector('[name="compaction-runtime-api-key"]', { cursorEnd: true });
           return;
         }
+        if (ui.modal === 'finalSendPreview') {
+          focusSelector('[name="final-send-preview-editor"]', { cursorEnd: true });
+          applyFinalSendPreviewPosition();
+          return;
+        }
         if (
           ui.modal === 'deleteConversation' ||
           ui.modal === 'deleteCompressionProfile' ||
@@ -2147,6 +2275,9 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
       }
 
       function closeModalState() {
+        if (ui.modal === 'finalSendPreview') {
+          resetFinalSendPreview();
+        }
         ui.modal = 'none';
         ui.deleteAccountId = null;
         ui.deleteWindowId = null;
@@ -2265,16 +2396,13 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
         return state.data.memory.compactionRuntime?.model || 'default-cheap-model';
       }
 
-      function submitComposerMessage() {
-        const textarea = document.querySelector('.composer textarea[name="message"]');
-        if (!(textarea instanceof HTMLTextAreaElement)) return;
+      function submitComposerMessage(finalContentOverride) {
+        const { rawContent, attachments } = getComposerPayload();
         if (isReplyInFlight()) {
           showToast('Wait for the current reply to finish, or stop it first.', 'info');
           return;
         }
-        const content = textarea.value.trim();
-        const attachments = Array.isArray(ui.composerAttachments) ? ui.composerAttachments : [];
-        if (!content && attachments.length === 0) return;
+        if (!rawContent && attachments.length === 0) return;
         if (!state.data.currentAgentId) {
           showToast('Create or switch to an agent before sending a message.', 'error');
           return;
@@ -2304,26 +2432,28 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
         ui.responseStartedAt = Date.now();
         startResponseElapsedTimer();
         post('chat/sendMessage', {
-          content: buildComposerMessageContent(content),
-          displayContent: content,
+          content: rawContent,
+          displayContent: rawContent,
+          finalContent: typeof finalContentOverride === 'string' ? finalContentOverride : undefined,
           attachments: attachments.map((attachment) => ({
             path: attachment.path,
             name: attachment.name,
             kind: attachment.kind,
           })),
         });
-        ui.slashQuery = '';
-        ui.slashIndex = 0;
-        ui.slashMenuPinned = false;
-        ui.composerText = '';
-        ui.composerAttachments = [];
-        ui.composerSelectionStart = 0;
-        ui.composerSelectionEnd = 0;
-        textarea.value = '';
+        resetComposerAfterSend();
+        closeModalState();
         render();
       }
 
       function submitCurrentModal() {
+        if (ui.modal === 'finalSendPreview') {
+          if (ui.finalSendPreview.loading) {
+            return;
+          }
+          submitComposerMessage(String(ui.finalSendPreview?.draftContent || ''));
+          return;
+        }
         if (ui.modal === 'createAgent') {
           const d = ui.draftAgent;
           const accountSelect = document.querySelector('[name="agent-account"]');
@@ -2586,6 +2716,12 @@ ${CONVERSATION_TAB_CHAT_HELPERS}
                           <path d="M6 5.5h4M5.5 8h5M6.5 10.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
                         </svg>
                       </button>
+                      <button type="button" class="composer-tool-button" data-action="open-final-send-preview" aria-label="Preview final send draft">
+                        <svg class="composer-tool-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8Z" stroke="currentColor" stroke-width="1.2"/>
+                          <circle cx="8" cy="8" r="1.9" stroke="currentColor" stroke-width="1.2"/>
+                        </svg>
+                      </button>
                     </div>
                     <div class="composer-toolbar-right">
                       \${replyInFlight
@@ -2710,6 +2846,10 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
         }
         if (action === 'open-slash-menu') {
           openSlashMenuFromToolbar();
+          return;
+        }
+        if (action === 'open-final-send-preview') {
+          openFinalSendPreview();
           return;
         }
         if (action === 'open-message-attachment') {
@@ -2853,6 +2993,10 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
         if (action === 'close-modal') {
           closeModalState();
           render();
+          return;
+        }
+        if (action === 'submit-final-send-preview') {
+          submitCurrentModal();
           return;
         }
         if (action === 'set-default-account') {
@@ -3326,6 +3470,18 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           ui.modal !== 'deleteAccount'
         ) {
           const target = event.target;
+          if (
+            ui.modal === 'finalSendPreview' &&
+            target instanceof HTMLTextAreaElement &&
+            target.matches('[name="final-send-preview-editor"]')
+          ) {
+            if (event.shiftKey || event.metaKey || event.ctrlKey) {
+              return;
+            }
+            event.preventDefault();
+            submitCurrentModal();
+            return;
+          }
           if (target instanceof HTMLTextAreaElement && !event.metaKey && !event.ctrlKey) {
             return;
           }
@@ -3476,6 +3632,43 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           }
           return;
         }
+        if (
+          target instanceof HTMLTextAreaElement &&
+          target.matches('[name="final-send-preview-editor"]')
+        ) {
+          ui.finalSendPreview.draftContent = target.value;
+          return;
+        }
+      });
+
+      document.addEventListener('mousedown', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const handle = target.closest('[data-final-send-drag-handle="true"]');
+        if (!handle || ui.modal !== 'finalSendPreview') return;
+        const dialog = document.querySelector('.final-send-dialog-window');
+        if (!(dialog instanceof HTMLElement)) return;
+        const rect = dialog.getBoundingClientRect();
+        ui.finalSendPreview.positionX = rect.left;
+        ui.finalSendPreview.positionY = rect.top;
+        ui.finalSendPreviewDrag = {
+          offsetX: event.clientX - rect.left,
+          offsetY: event.clientY - rect.top,
+        };
+        applyFinalSendPreviewPosition();
+        event.preventDefault();
+      });
+
+      document.addEventListener('mousemove', (event) => {
+        if (!ui.finalSendPreviewDrag || ui.modal !== 'finalSendPreview') return;
+        ui.finalSendPreview.positionX = Math.max(12, event.clientX - ui.finalSendPreviewDrag.offsetX);
+        ui.finalSendPreview.positionY = Math.max(12, event.clientY - ui.finalSendPreviewDrag.offsetY);
+        applyFinalSendPreviewPosition();
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (!ui.finalSendPreviewDrag) return;
+        ui.finalSendPreviewDrag = null;
       });
 
       document.addEventListener('paste', async (event) => {
@@ -3796,6 +3989,15 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
             );
           }
           focusComposerSoon();
+          render();
+          return;
+        }
+        if (message?.type === 'chat/finalSendPreviewReady') {
+          if (ui.modal !== 'finalSendPreview') {
+            return;
+          }
+          ui.finalSendPreview.loading = false;
+          ui.finalSendPreview.draftContent = String(message.payload?.content || '');
           render();
           return;
         }

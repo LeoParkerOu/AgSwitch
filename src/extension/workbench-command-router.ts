@@ -13,6 +13,7 @@ export type ConversationCommandResult = {
   shouldRefresh: boolean
   extraEvent?: import("./workbench-types").WebviewEvent
   scheduledJobCount?: number
+  appendedMessageId?: number
 }
 
 export async function handleConversationCommand(
@@ -150,6 +151,26 @@ export async function handleConversationCommand(
         selection,
         shouldRefresh: true,
         scheduledJobCount: appended.scheduledJobCount,
+        appendedMessageId: appended.appendedMessageId,
+      }
+    }
+    case "chat/buildFinalSendPreview": {
+      if (!selection.currentAgentId) {
+        throw new Error("Create or switch to an agent before previewing the final message.")
+      }
+      const content = app.services.cliAgent.buildFinalPrompt(
+        selection.currentWindowId,
+        selection.currentAgentId,
+        message.payload.content,
+        message.payload.attachments ?? []
+      )
+      return {
+        selection,
+        shouldRefresh: false,
+        extraEvent: {
+          type: "chat/finalSendPreviewReady",
+          payload: { content },
+        } satisfies import("./workbench-types").WebviewEvent,
       }
     }
     case "chat/pickAttachments":

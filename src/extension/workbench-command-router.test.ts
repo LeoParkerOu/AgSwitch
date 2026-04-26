@@ -19,6 +19,9 @@ const mockApp = {
       updateMemorySettings: vi.fn(),
       bootstrapWindow: vi.fn(),
     },
+    cliAgent: {
+      buildFinalPrompt: vi.fn(() => "FINAL PROMPT"),
+    },
     config: {
       getWindowConfig: vi.fn(() => ({
         primaryCompressionProfileId: "primary",
@@ -180,6 +183,28 @@ describe("conversation-command-router", () => {
         accountId: "account-1",
         displayName: "Claude CLI",
       },
+    })
+  })
+
+  it("builds the final-send preview without mutating stored conversation state", async () => {
+    const result = await handleConversationCommand(context, baseSelection, {
+      type: "chat/buildFinalSendPreview",
+      payload: {
+        content: "raw draft",
+        attachments: [{ path: "/tmp/a.md", name: "a.md", kind: "file" }],
+      },
+    })
+
+    expect(mockApp.services.cliAgent.buildFinalPrompt).toHaveBeenCalledWith(
+      "window-1",
+      "agent-1",
+      "raw draft",
+      [{ path: "/tmp/a.md", name: "a.md", kind: "file" }]
+    )
+    expect(result.shouldRefresh).toBe(false)
+    expect(result.extraEvent).toEqual({
+      type: "chat/finalSendPreviewReady",
+      payload: { content: "FINAL PROMPT" },
     })
   })
 })

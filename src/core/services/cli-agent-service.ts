@@ -16,6 +16,13 @@ import { nowIso } from "../../shared/time"
 import type { LoadPlan } from "../types/load"
 import type { Message } from "../types/memory"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
+import { mergeCoverageRanges } from "../rules/coverage-rules"
+
+export interface PromptAttachment {
+  path: string
+  name: string
+  kind: "file" | "image"
+}
 
 export interface CliMessageResult {
   fullText: string
@@ -131,7 +138,7 @@ export class CliAgentService {
 
     let scheduledJobCount = 0
     if (this.memoryService) {
-      this.memoryService.appendMessage({
+      const appended = this.memoryService.appendMessage({
         windowId,
         message: {
           role: "assistant",
@@ -141,6 +148,7 @@ export class CliAgentService {
           timestamp: nowIso(),
         },
       })
+      this.markOwnAssistantMessageAsCovered(instanceId, appended.appendedMessage.id)
       scheduledJobCount =
         this.compressionSchedulerService?.scheduleForWindow(windowId).length ?? 0
     } else {
@@ -156,9 +164,25 @@ export class CliAgentService {
         instanceId,
         timestamp: nowIso(),
       })
+      this.markOwnAssistantMessageAsCovered(instanceId, nextId)
     }
 
     return { fullText, sessionId, scheduledJobCount }
+  }
+
+  public buildFinalPrompt(
+    windowId: string,
+    instanceId: string,
+    rawContent: string,
+    attachments: PromptAttachment[] = [],
+    currentUserMessageId?: number
+  ): string {
+    const baseContent = buildAttachmentAugmentedContent(rawContent, attachments)
+    const plan = this.loadingService?.buildLoadPlan({ instanceId })
+    const injectionTemplate =
+      this.configStore?.get(windowId)?.memoryInjection.promptTemplate ??
+      DEFAULT_MEMORY_SYSTEM_CONFIG.memoryInjection.promptTemplate
+    return buildInjectedPrompt(baseContent, plan, currentUserMessageId, injectionTemplate)
   }
 
   public stopMessage(instanceId: string): boolean {
@@ -170,9 +194,57 @@ export class CliAgentService {
     return true
   }
 
+  private markOwnAssistantMessageAsCovered(instanceId: string, messageId: number): void {
+    const latestAgent = this.agentStore.getByInstanceId(instanceId)
+    if (!latestAgent) {
+      return
+    }
+
+    latestAgent.coverage = mergeCoverageRanges([
+      ...latestAgent.coverage,
+      {
+        startMessageId: messageId,
+        endMessageId: messageId,
+        via: "raw",
+        sourceId: String(messageId),
+      },
+    ])
+    latestAgent.updatedAt = nowIso()
+    latestAgent.lastInteractionAt = nowIso()
+    this.agentStore.upsert(latestAgent)
+  }
+
 }
 
-function buildInjectedPrompt(
+export function buildAttachmentAugmentedContent(
+  content: string,
+  attachments: PromptAttachment[] = []
+): string {
+  const trimmedContent = String(content || "").trim()
+  if (attachments.length === 0) {
+    return trimmedContent
+  }
+
+  const imagePaths = attachments.filter((item) => item.kind === "image").map((item) => item.path)
+  const filePaths = attachments.filter((item) => item.kind !== "image").map((item) => item.path)
+  const lines = ["Attached local context:"]
+  if (imagePaths.length > 0) {
+    lines.push("Images:")
+    imagePaths.forEach((path) => lines.push(`- ${path}`))
+  }
+  if (filePaths.length > 0) {
+    lines.push("Files:")
+    filePaths.forEach((path) => lines.push(`- ${path}`))
+  }
+  if (trimmedContent) {
+    lines.push("", trimmedContent)
+  } else {
+    lines.push("", "Use the attached local context for this request.")
+  }
+  return lines.join("\n")
+}
+
+export function buildInjectedPrompt(
   content: string,
   plan: LoadPlan | undefined,
   currentUserMessageId?: number,
