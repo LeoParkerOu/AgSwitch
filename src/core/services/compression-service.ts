@@ -23,6 +23,8 @@ import { ConfigStore } from "../stores/config-store"
 import { HistoryStore } from "../stores/history-store"
 import { MessageStore } from "../stores/message-store"
 import { ProjectStore } from "../stores/project-store"
+import { resolveCliProviderId } from "../providers/cli-provider-registry"
+import type { ConfigService } from "./config-service"
 
 export type CompressionOutput =
   | { type: "milestone"; entry: MilestoneEntry }
@@ -53,7 +55,9 @@ export class CompressionService {
   private readonly cliDetectionService = new CliDetectionService()
   private readonly cliAdapters = {
     claude: new ClaudeCliAdapter(),
+    "claudecode-cli": new ClaudeCliAdapter(),
     codex: new CodexCliAdapter(),
+    "codex-cli": new CodexCliAdapter(),
   } as const
 
   public constructor(
@@ -63,7 +67,8 @@ export class CompressionService {
     private readonly configStore: ConfigStore,
     private readonly projectStore?: ProjectStore,
     private readonly accountService?: AccountService,
-    private readonly compactionCredentialVault?: CompactionCredentialVault
+    private readonly compactionCredentialVault?: CompactionCredentialVault,
+    private readonly configService?: ConfigService
   ) {}
 
   public async runJob(job: CompressionJob): Promise<CompressionOutput> {
@@ -141,17 +146,17 @@ export class CompressionService {
   }
 
   private getRawToMilestoneConfig(windowId: string): MemoryCompressionStageConfig {
-    const config = this.configStore.get(windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    const config = this.getConfig(windowId)
     return config.rawToMilestoneCompression
   }
 
   private getMilestonesToProgressionConfig(windowId: string): MemoryCompressionStageConfig {
-    const config = this.configStore.get(windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    const config = this.getConfig(windowId)
     return config.milestonesToProgressionCompression
   }
 
   private async resolveCompactionRuntime(windowId: string): Promise<ResolvedCompactionRuntime> {
-    const config = this.configStore.get(windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    const config = this.getConfig(windowId)
     const runtime = config.compactionRuntime
     const directApiKey =
       (this.compactionCredentialVault
@@ -222,6 +227,12 @@ export class CompressionService {
     return orderedAccounts.find((account) => this.isAccountUsableForCompaction(account)) ?? null
   }
 
+  private getConfig(windowId: string) {
+    return this.configService?.getWindowConfig(windowId) ??
+      this.configStore.get(windowId) ??
+      DEFAULT_MEMORY_SYSTEM_CONFIG
+  }
+
   private isAccountUsableForCompaction(account: AccountRecord): boolean {
     return this.cliDetectionService.check(account.provider) === "installed_authenticated"
   }
@@ -267,9 +278,10 @@ export class CompressionService {
     userPrompt: string,
     cwd?: string
   ): Promise<CompressionOutputPayload> {
-    const adapter = this.cliAdapters[account.provider as keyof typeof this.cliAdapters]
+    const providerId = resolveCliProviderId(account.provider) ?? account.provider
+    const adapter = this.cliAdapters[providerId as keyof typeof this.cliAdapters]
     if (!adapter) {
-      throw new Error(`Compaction does not support ${account.provider} CLI yet.`)
+      throw new Error(`Compaction does not support ${providerId} CLI yet.`)
     }
 
     const prompt = [

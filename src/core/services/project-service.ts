@@ -10,8 +10,15 @@ import { ProjectStore } from "../stores/project-store"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import type { AgentState } from "../types/agent"
 import type { Message } from "../types/memory"
-import type { ProjectBackground } from "../types/history"
+import type {
+  EventEntry,
+  MilestoneEntry,
+  ProgressionEntry,
+  ProjectBackground,
+} from "../types/history"
 import type { ProjectRecord, ResumeConversationItem } from "../types/project"
+import { normalizeCliProviderForAccount } from "../providers/cli-provider-normalization"
+import type { MemorySystemConfig } from "../types/config"
 
 export interface EnsureWindowInput {
   windowId: string
@@ -32,6 +39,18 @@ export interface UpdateAgentInput {
   instanceId: string
   name: string
   description?: string
+}
+
+export interface BranchConversationInput {
+  sourceWindowId: string
+  cutoffMessageId: number
+  title?: string
+  selectedSourceInstanceId?: string
+  configSnapshot?: MemorySystemConfig
+}
+
+export interface BranchConversationResult extends ResumeConversationItem {
+  clonedAgentId?: string
 }
 
 export class ProjectService {
@@ -130,7 +149,7 @@ export class ProjectService {
     }
     const account = this.accountStore?.get(input.accountId) ?? null
     if (account !== null) {
-      provider = account.provider
+      provider = normalizeCliProviderForAccount(account.provider, account.displayName)
       accountId = account.accountId
       accountName = account.displayName
     } else {
@@ -224,6 +243,93 @@ export class ProjectService {
       title: nextTitle,
       pinned: false,
       updatedAt: timestamp,
+    }
+  }
+
+  public branchConversation(input: BranchConversationInput): BranchConversationResult {
+    const sourceProject = this.requireProject(input.sourceWindowId)
+    const sourceMessages = this.messageStore
+      .listByWindow(input.sourceWindowId)
+      .filter((message) => message.id <= input.cutoffMessageId)
+
+    if (sourceMessages.length === 0) {
+      throw new Error("Cannot branch from an empty cutoff. No source messages were found.")
+    }
+
+    const windowId = createRuntimePrefixedId("window")
+    const timestamp = nowIso()
+    const nextTitle = this.resolveConversationTitle(
+      input.title ?? `${sourceProject.title} Branch`
+    )
+
+    this.ensureWindow({
+      windowId,
+      title: nextTitle,
+      projectPath: sourceProject.projectPath,
+    })
+
+    if (input.configSnapshot) {
+      this.configStore.upsert(
+        windowId,
+        JSON.parse(JSON.stringify(input.configSnapshot)) as MemorySystemConfig,
+        timestamp
+      )
+    }
+
+    for (const message of sourceMessages) {
+      this.messageStore.insert({
+        ...message,
+        windowId,
+      })
+    }
+
+    const rawEntryIds = this.historyStore
+      .listRawEntries(input.sourceWindowId)
+      .map((message) => message.id)
+      .filter((messageId) => messageId <= input.cutoffMessageId)
+    if (rawEntryIds.length > 0) {
+      this.historyStore.addRawEntryRefs(windowId, rawEntryIds, timestamp)
+    }
+
+    const background = this.backgroundStore.get(input.sourceWindowId)
+    if (background && isHistoryEntryWithinCutoff(background.sourceMessageRanges, input.cutoffMessageId)) {
+      this.backgroundStore.upsert(windowId, cloneBackground(background))
+    }
+
+    const milestoneIdMap = new Map<string, string>()
+
+    for (const event of this.historyStore.listEvents(input.sourceWindowId)) {
+      if (!isHistoryEntryWithinCutoff(event.sourceMessageRanges, input.cutoffMessageId)) continue
+      this.historyStore.appendEvent(cloneEventEntry(event, windowId))
+    }
+    for (const milestone of this.historyStore.listMilestones(input.sourceWindowId)) {
+      if (!isHistoryEntryWithinCutoff(milestone.sourceMessageRanges, input.cutoffMessageId)) continue
+      const clonedMilestone = cloneMilestoneEntry(milestone, windowId)
+      this.historyStore.appendMilestone(clonedMilestone)
+      milestoneIdMap.set(milestone.id, clonedMilestone.id)
+    }
+    for (const progression of this.historyStore.listProgressions(input.sourceWindowId)) {
+      if (!isHistoryEntryWithinCutoff(progression.sourceMessageRanges, input.cutoffMessageId)) continue
+      const clonedProgression = cloneProgressionEntry(progression, windowId, milestoneIdMap)
+      this.historyStore.appendProgression(clonedProgression)
+    }
+
+    const sourceAgents = this.agentStore.listByWindow(input.sourceWindowId)
+    const agentIdMap = new Map<string, string>()
+    for (const agent of sourceAgents) {
+      const clonedAgent = cloneAgentForBranch(agent, windowId)
+      this.agentStore.upsert(clonedAgent)
+      agentIdMap.set(agent.instanceId, clonedAgent.instanceId)
+    }
+
+    return {
+      windowId,
+      title: nextTitle,
+      pinned: false,
+      updatedAt: timestamp,
+      clonedAgentId: input.selectedSourceInstanceId
+        ? agentIdMap.get(input.selectedSourceInstanceId)
+        : undefined,
     }
   }
 
@@ -366,5 +472,78 @@ export class ProjectService {
 
   private resolveConversationTitle(title: string): string {
     return title.trim() || "Untitled"
+  }
+}
+
+function isHistoryEntryWithinCutoff(
+  ranges: Array<{ startMessageId: number; endMessageId: number }>,
+  cutoffMessageId: number
+): boolean {
+  if (ranges.length === 0) {
+    return true
+  }
+  return ranges.every((range) => range.endMessageId <= cutoffMessageId)
+}
+
+function cloneBackground(background: ProjectBackground): ProjectBackground {
+  return {
+    ...background,
+    sourceMessageRanges: background.sourceMessageRanges.map((range) => ({ ...range })),
+  }
+}
+
+function cloneEventEntry(event: EventEntry, windowId: string): EventEntry {
+  return {
+    ...event,
+    id: createRuntimePrefixedId("ev"),
+    windowId,
+    sourceMessageRanges: event.sourceMessageRanges.map((range) => ({ ...range })),
+  }
+}
+
+function cloneMilestoneEntry(milestone: MilestoneEntry, windowId: string): MilestoneEntry {
+  return {
+    ...milestone,
+    id: createRuntimePrefixedId("mile"),
+    windowId,
+    sourceMessageRanges: milestone.sourceMessageRanges.map((range) => ({ ...range })),
+  }
+}
+
+function cloneProgressionEntry(
+  progression: ProgressionEntry,
+  windowId: string,
+  milestoneIdMap: Map<string, string>
+): ProgressionEntry {
+  return {
+    ...progression,
+    id: createRuntimePrefixedId("prog"),
+    windowId,
+    sourceMilestoneIds: progression.sourceMilestoneIds.map((id) => milestoneIdMap.get(id) ?? id),
+    sourceMessageRanges: progression.sourceMessageRanges.map((range) => ({ ...range })),
+  }
+}
+
+function cloneAgentForBranch(agent: AgentState, windowId: string): AgentState {
+  return {
+    ...agent,
+    instanceId: createRuntimePrefixedId(
+      `${agent.provider}-${(agent.displayName || agent.roleLabel)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")}`
+    ),
+    windowId,
+    cliSessionId: undefined,
+    coverage: [],
+    loadProgress: {
+      lastSyncedAt: nowIso(),
+      loadedProgressionIds: [],
+      loadedEventIds: [],
+      loadedMilestoneIds: [],
+    },
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+    lastInteractionAt: undefined,
   }
 }

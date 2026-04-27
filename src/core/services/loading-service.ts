@@ -10,6 +10,7 @@ import type { Message, MessageRange } from "../types/memory"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import { hasUncoveredRange, mergeCoverageRanges } from "../rules/coverage-rules"
 import { nowIso } from "../../shared/time"
+import type { ConfigService } from "./config-service"
 
 const DEFAULT_PLACEHOLDER_BACKGROUND_SUMMARY = "VS Code multi-agent collaboration plugin project."
 
@@ -23,12 +24,16 @@ export class LoadingService {
     private readonly backgroundStore: BackgroundStore,
     private readonly historyStore: HistoryStore,
     private readonly messageStore: MessageStore,
-    private readonly configStore: ConfigStore
+    private readonly configStore: ConfigStore,
+    private readonly configService?: ConfigService
   ) {}
 
   public buildLoadPlan(input: BuildLoadPlanInput): LoadPlan {
     const agent = this.requireAgent(input.instanceId)
-    const config = this.configStore.get(agent.windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    const config =
+      this.configService?.getWindowConfig(agent.windowId) ??
+      this.configStore.get(agent.windowId) ??
+      DEFAULT_MEMORY_SYSTEM_CONFIG
     const rawMessages = this.messageStore
       .listRecentByWindow(agent.windowId, config.defaultContextLoadLimit)
       .filter((message) =>

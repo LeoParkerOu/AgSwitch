@@ -4,6 +4,12 @@ import { ConfigStore } from "../stores/config-store"
 import { ConfigService } from "./config-service"
 import { InMemoryCompactionCredentialVault } from "./compaction-credential-vault"
 import { DEFAULT_WINDOW_ID } from "../types/project"
+import {
+  DEFAULT_MEMORY_SYSTEM_CONFIG,
+  getDefaultPromptTemplates,
+  getLegacyPromptTemplates,
+} from "../types/config"
+import { nowIso } from "../../shared/time"
 
 describe("config-service", () => {
   it("updates conversation-level bridge config", () => {
@@ -149,6 +155,64 @@ describe("config-service", () => {
       density: "compact",
       fontSize: "large",
     })
+  })
+
+  it("switches built-in default prompt templates when language changes", () => {
+    const database = openDatabase(":memory:")
+    const configStore = new ConfigStore(database)
+    const service = new ConfigService(configStore)
+
+    const updated = service.updateDefaultAppearance({
+      windowId: "window-1",
+      language: "zh",
+    })
+
+    const zhDefaults = getDefaultPromptTemplates("zh")
+    expect(updated.language).toBe("zh")
+    expect(updated.rawToMilestoneCompression.promptTemplate).toBe(zhDefaults.rawToMilestone)
+    expect(updated.milestonesToProgressionCompression.promptTemplate).toBe(
+      zhDefaults.milestoneToProgression
+    )
+    expect(updated.memoryInjection.promptTemplate).toBe(zhDefaults.memoryInjection)
+  })
+
+  it("upgrades legacy saved compression prompt templates to the current defaults", () => {
+    const database = openDatabase(":memory:")
+    const configStore = new ConfigStore(database)
+    const service = new ConfigService(configStore)
+    const legacyZh = getLegacyPromptTemplates("zh")
+    const nextZh = getDefaultPromptTemplates("zh")
+
+    configStore.upsert(
+      DEFAULT_WINDOW_ID,
+      {
+        ...DEFAULT_MEMORY_SYSTEM_CONFIG,
+        language: "zh",
+        rawToMilestoneCompression: {
+          ...DEFAULT_MEMORY_SYSTEM_CONFIG.rawToMilestoneCompression,
+          promptTemplate: legacyZh.rawToMilestone,
+        },
+        rawToMilestoneProfiles: [
+          {
+            ...DEFAULT_MEMORY_SYSTEM_CONFIG.rawToMilestoneProfiles[0],
+            promptTemplate: legacyZh.rawToMilestone,
+          },
+        ],
+        milestonesToProgressionCompression: {
+          ...DEFAULT_MEMORY_SYSTEM_CONFIG.milestonesToProgressionCompression,
+          promptTemplate: legacyZh.milestoneToProgression,
+        },
+      },
+      nowIso()
+    )
+
+    const config = service.getWindowConfig("window-1")
+
+    expect(config.rawToMilestoneCompression.promptTemplate).toBe(nextZh.rawToMilestone)
+    expect(config.rawToMilestoneProfiles[0]?.promptTemplate).toBe(nextZh.rawToMilestone)
+    expect(config.milestonesToProgressionCompression.promptTemplate).toBe(
+      nextZh.milestoneToProgression
+    )
   })
 
   it("rejects invalid memory settings and empty compression profile fields", () => {

@@ -5,6 +5,7 @@ import { AgentStore } from "../stores/agent-store"
 import { type AccountCredentialVault } from "./account-credential-vault"
 import type { AccountConnectionKind, AccountCredentialKind, AccountRecord } from "../types/account"
 import { isCliProvider } from "../providers/cli-provider-registry"
+import { normalizeCliProviderForAccount } from "../providers/cli-provider-normalization"
 
 export interface SaveAccountInput {
   accountId?: string
@@ -37,8 +38,8 @@ export class AccountService {
   }
 
   public async saveAccount(input: SaveAccountInput): Promise<AccountRecord> {
-    const provider = input.provider.trim().toLowerCase()
     const displayName = input.displayName.trim()
+    const provider = normalizeCliProviderForAccount(input.provider, displayName)
     if (!isSupportedProvider(provider)) {
       throw new Error("Account provider is invalid.")
     }

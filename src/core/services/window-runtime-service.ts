@@ -51,6 +51,12 @@ export interface UpdateWindowAgentInput {
   description?: string
 }
 
+export interface BranchWindowConversationInput {
+  sourceWindowId: string
+  cutoffMessageId: number
+  selectedSourceInstanceId?: string
+}
+
 export interface AppendWindowMessageInput {
   windowId: string
   role: Message["role"]
@@ -258,6 +264,15 @@ export class WindowRuntimeService {
 
   public createConversation(title?: string, projectPath?: string): ResumeConversationItem {
     return this.projectService.createConversation(title, projectPath)
+  }
+
+  public branchConversation(input: BranchWindowConversationInput) {
+    return this.projectService.branchConversation({
+      sourceWindowId: input.sourceWindowId,
+      cutoffMessageId: input.cutoffMessageId,
+      selectedSourceInstanceId: input.selectedSourceInstanceId,
+      configSnapshot: this.configService.getWindowConfig(input.sourceWindowId),
+    })
   }
 
   public renameConversation(windowId: string, title: string): void {

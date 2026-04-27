@@ -155,4 +155,19 @@ describe("account-service", () => {
     expect(created.provider).toBe("copilot-cli")
     expect(created.connectionKind).toBe("cli")
   })
+
+  it("canonicalizes legacy CLI provider aliases when saving accounts", async () => {
+    const database = openDatabase(":memory:")
+    const accountStore = new AccountStore(database)
+    const service = new AccountService(accountStore, new InMemoryAccountCredentialVault())
+
+    const created = await service.saveAccount({
+      provider: "codex",
+      connectionKind: "cli",
+      displayName: "Codex CLI",
+    })
+
+    expect(created.provider).toBe("codex-cli")
+    expect((await service.getAccount(created.accountId))?.provider).toBe("codex-cli")
+  })
 })

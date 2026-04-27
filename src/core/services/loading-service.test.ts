@@ -6,6 +6,10 @@ import { ConfigStore } from "../stores/config-store"
 import { HistoryStore } from "../stores/history-store"
 import { MessageStore } from "../stores/message-store"
 import { buildLoadPlanFromResolvedData, LoadingService, type BuildLoadPlanFromResolvedDataInput } from "./loading-service"
+import { ConfigService } from "./config-service"
+import { DEFAULT_WINDOW_ID } from "../types/project"
+import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
+import { nowIso } from "../../shared/time"
 
 describe("loading-service legacy load plan builder", () => {
   it("loads a progression when any part of its source range is uncovered", () => {
@@ -139,5 +143,74 @@ describe("loading-service legacy load plan builder", () => {
     const plan = service.buildLoadPlan({ instanceId: "agent-1" })
     expect(plan.context.background).toBeNull()
     expect(plan.context.rawMessages).toHaveLength(1)
+  })
+
+  it("uses merged global context load limit at runtime", () => {
+    const database = openDatabase(":memory:")
+    const agentStore = new AgentStore(database)
+    const backgroundStore = new BackgroundStore(database)
+    const historyStore = new HistoryStore(database)
+    const messageStore = new MessageStore(database)
+    const configStore = new ConfigStore(database)
+    const configService = new ConfigService(configStore)
+
+    configStore.upsert(
+      DEFAULT_WINDOW_ID,
+      { ...DEFAULT_MEMORY_SYSTEM_CONFIG, defaultContextLoadLimit: 1 },
+      nowIso()
+    )
+    configStore.upsert(
+      "window-2",
+      { ...DEFAULT_MEMORY_SYSTEM_CONFIG, defaultContextLoadLimit: 99 },
+      nowIso()
+    )
+
+    agentStore.upsert({
+      instanceId: "agent-2",
+      windowId: "window-2",
+      provider: "mock",
+      connectionKind: "cli",
+      roleLabel: "test",
+      displayName: "test",
+      coverage: [],
+      loadProgress: {
+        lastSyncedAt: nowIso(),
+        loadedProgressionIds: [],
+        loadedEventIds: [],
+        loadedMilestoneIds: [],
+      },
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    })
+
+    messageStore.insert({
+      id: 1,
+      windowId: "window-2",
+      role: "user",
+      kind: "chat",
+      content: "Older",
+      timestamp: nowIso(),
+    })
+    messageStore.insert({
+      id: 2,
+      windowId: "window-2",
+      role: "user",
+      kind: "chat",
+      content: "Newest",
+      timestamp: nowIso(),
+    })
+
+    const service = new LoadingService(
+      agentStore,
+      backgroundStore,
+      historyStore,
+      messageStore,
+      configStore,
+      configService
+    )
+
+    const plan = service.buildLoadPlan({ instanceId: "agent-2" })
+    expect(plan.context.rawMessages).toHaveLength(1)
+    expect(plan.context.rawMessages[0]?.id).toBe(2)
   })
 })

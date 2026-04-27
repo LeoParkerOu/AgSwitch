@@ -7,17 +7,22 @@ import { HistoryStore } from "../stores/history-store"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import type { CompressionJob } from "../types/job"
 import { mergeRanges } from "../rules/range-rules"
+import type { ConfigService } from "./config-service"
 
 export class CompressionSchedulerService {
   public constructor(
     private readonly historyStore: HistoryStore,
     private readonly jobStore: CompressionJobStore,
-    private readonly configStore: ConfigStore
+    private readonly configStore: ConfigStore,
+    private readonly configService?: ConfigService
   ) {}
 
   public scheduleForWindow(windowId: string): CompressionJob[] {
     const jobs: CompressionJob[] = []
-    const config = this.configStore.get(windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    const config =
+      this.configService?.getWindowConfig(windowId) ??
+      this.configStore.get(windowId) ??
+      DEFAULT_MEMORY_SYSTEM_CONFIG
     const rawEntries = this.historyStore.listRawEntries(windowId)
     const milestones = this.historyStore.listMilestones(windowId)
 

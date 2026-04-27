@@ -8,6 +8,8 @@ import { CompressionSchedulerService } from "./compression-scheduler-service"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import { nowIso } from "../../shared/time"
 import type { Message } from "../types/memory"
+import { ConfigService } from "./config-service"
+import { DEFAULT_WINDOW_ID } from "../types/project"
 
 describe("compression-scheduler-service", () => {
   it("does not create duplicate pending raw_to_milestone jobs", () => {
@@ -143,5 +145,46 @@ describe("compression-scheduler-service", () => {
     const scheduler = new CompressionSchedulerService(historyStore, jobStore, configStore)
     const jobs = scheduler.scheduleForWindow("window-2")
     expect(jobs.some((job) => job.type === "milestones_to_progression")).toBe(true)
+  })
+
+  it("uses merged global memory thresholds at runtime", () => {
+    const database = openDatabase(":memory:")
+    const historyStore = new HistoryStore(database)
+    const configStore = new ConfigStore(database)
+    const jobStore = new CompressionJobStore(database)
+    const configService = new ConfigService(configStore)
+    const messageStore = new MessageStore(database)
+
+    configStore.upsert(
+      DEFAULT_WINDOW_ID,
+      { ...DEFAULT_MEMORY_SYSTEM_CONFIG, historyRawBatchSize: 1 },
+      nowIso()
+    )
+    configStore.upsert(
+      "window-3",
+      { ...DEFAULT_MEMORY_SYSTEM_CONFIG, historyRawBatchSize: 99 },
+      nowIso()
+    )
+
+    messageStore.insert({
+      id: 1,
+      windowId: "window-3",
+      role: "user",
+      kind: "chat",
+      content: "a",
+      timestamp: nowIso(),
+    })
+    historyStore.addRawEntryRefs("window-3", [1], nowIso())
+
+    const scheduler = new CompressionSchedulerService(
+      historyStore,
+      jobStore,
+      configStore,
+      configService
+    )
+    const jobs = scheduler.scheduleForWindow("window-3")
+
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]?.sourceMessageRanges).toEqual([{ startMessageId: 1, endMessageId: 1 }])
   })
 })

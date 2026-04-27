@@ -182,10 +182,28 @@ export const CONVERSATION_TAB_CHAT_HELPERS = `
               <div class="agent-block">
                 \${agentState ? h\`
                   <div class="agent-label">
-                    <span>\${escapeHtml(agentState.displayName || agentState.roleLabel)}</span>
-                    \${responseElapsedByMessageId[message.id] ? h\`
-                      <span class="agent-label-elapsed">• \${escapeHtml('Elapsed ' + formatElapsed(Number(responseElapsedByMessageId[message.id] || 0)))}</span>
-                    \` : ''}
+                    <span class="agent-label-main">
+                      <span>\${escapeHtml(agentState.displayName || agentState.roleLabel)}</span>
+                      \${responseElapsedByMessageId[message.id] ? h\`
+                        <span class="agent-label-elapsed">• \${escapeHtml('Elapsed ' + formatElapsed(Number(responseElapsedByMessageId[message.id] || 0)))}</span>
+                      \` : ''}
+                      <button
+                        type="button"
+                        class="agent-branch-button"
+                        data-action="open-branch-conversation"
+                        data-message-id="\${message.id}"
+                        data-instance-id="\${escapeHtml(message.instanceId || '')}"
+                        title="\${escapeHtml(t('branch_conversation_tooltip'))}"
+                        aria-label="\${escapeHtml(t('branch_conversation_tooltip'))}"
+                      >
+                        <svg class="agent-branch-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <circle cx="4" cy="4" r="1.6" fill="currentColor"></circle>
+                          <circle cx="12" cy="4" r="1.6" fill="currentColor"></circle>
+                          <circle cx="12" cy="12" r="1.6" fill="currentColor"></circle>
+                          <path d="M5.6 4H8.4C10.3882 4 12 5.61177 12 7.6V10.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></path>
+                        </svg>
+                      </button>
+                    </span>
                   </div>
                 \` : ''}
                 <div class="agent-text">\${escapeHtml(getDisplayAgentText(message.content))}</div>

@@ -5,6 +5,7 @@ import type { Message } from "../types/memory"
 import type { MemorySystemConfig } from "../types/config"
 import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 import { nowIso } from "../../shared/time"
+import type { ConfigService } from "./config-service"
 
 export interface AppendMessageInput {
   windowId: string
@@ -21,7 +22,8 @@ export class MemoryService {
   public constructor(
     private readonly messageStore: MessageStore,
     private readonly historyStore: HistoryStore,
-    private readonly configStore: ConfigStore
+    private readonly configStore: ConfigStore,
+    private readonly configService?: ConfigService
   ) {}
 
   public appendMessage(input: AppendMessageInput): AppendMessageResult {
@@ -62,7 +64,11 @@ export class MemoryService {
   }
 
   private getConfig(windowId: string): MemorySystemConfig {
-    return this.configStore.get(windowId) ?? DEFAULT_MEMORY_SYSTEM_CONFIG
+    return (
+      this.configService?.getWindowConfig(windowId) ??
+      this.configStore.get(windowId) ??
+      DEFAULT_MEMORY_SYSTEM_CONFIG
+    )
   }
 }
 

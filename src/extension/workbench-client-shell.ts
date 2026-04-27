@@ -112,6 +112,7 @@ export const CONVERSATION_TAB_SHELL_HELPERS = `
                 \${renderResumeOverlay()}
                 \${renderFinalSendPreviewModal()}
                 \${renderCreateAgentModal()}
+                \${renderBranchConversationModal()}
                 \${renderEditAgentModal()}
                 \${renderDeleteConversationModal()}
                 \${renderRenameConversationModal()}

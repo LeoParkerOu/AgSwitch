@@ -31,6 +31,7 @@ import { CompressionWorker } from "../workers/compression-worker"
 import { MockBridgeExecutor } from "../../integrations/bridge/mock-bridge-executor"
 import { BridgeExecutorRegistry } from "../../integrations/bridge/bridge-executor-registry"
 import { HttpCompressionClient } from "../../integrations/compression/http-compression-client"
+import { repairStoredCliProviderBindings } from "../providers/cli-provider-normalization"
 
 export interface PluginApp {
   database: DatabaseContext
@@ -87,12 +88,14 @@ export function getOrCreatePluginApp(context: vscode.ExtensionContext): PluginAp
   const backgroundStore = new BackgroundStore(database)
   const compressionJobStore = new CompressionJobStore(database)
   const configStore = new ConfigStore(database)
+  repairStoredCliProviderBindings(accountStore, agentStore)
   const accountCredentialVault = new SecretStorageAccountCredentialVault(context.secrets)
   const compactionCredentialVault = new SecretStorageCompactionCredentialVault(context.secrets)
 
   const accountService = new AccountService(accountStore, accountCredentialVault, agentStore)
   const historyService = new HistoryService(historyStore)
   const compressionClient = new HttpCompressionClient()
+  const configService = new ConfigService(configStore, compactionCredentialVault)
   const compressionService = new CompressionService(
     compressionClient,
     messageStore,
@@ -100,16 +103,18 @@ export function getOrCreatePluginApp(context: vscode.ExtensionContext): PluginAp
     configStore,
     projectStore,
     accountService,
-    compactionCredentialVault
+    compactionCredentialVault,
+    configService
   )
   const loadingService = new LoadingService(
     agentStore,
     backgroundStore,
     historyStore,
     messageStore,
-    configStore
+    configStore,
+    configService
   )
-  const memoryService = new MemoryService(messageStore, historyStore, configStore)
+  const memoryService = new MemoryService(messageStore, historyStore, configStore, configService)
   const fileBridgeService = new FileBridgeService(
     bridgeBaseDir,
     loadingService,
@@ -127,9 +132,9 @@ export function getOrCreatePluginApp(context: vscode.ExtensionContext): PluginAp
   const compressionSchedulerService = new CompressionSchedulerService(
     historyStore,
     compressionJobStore,
-    configStore
+    configStore,
+    configService
   )
-  const configService = new ConfigService(configStore, compactionCredentialVault)
   const backgroundService = new BackgroundService(backgroundStore)
   const projectService = new ProjectService(
     configStore,
@@ -163,7 +168,9 @@ export function getOrCreatePluginApp(context: vscode.ExtensionContext): PluginAp
     projectStore,
     loadingService,
     memoryService,
-    compressionSchedulerService
+    compressionSchedulerService,
+    dbPath,
+    configService
   )
 
   const windowRuntimeService = new WindowRuntimeService(

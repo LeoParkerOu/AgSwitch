@@ -10,6 +10,7 @@ import { AccountStore } from "../stores/account-store"
 import { ProjectService } from "./project-service"
 import { AccountService } from "./account-service"
 import { InMemoryAccountCredentialVault } from "./account-credential-vault"
+import type { MemorySystemConfig } from "../types/config"
 
 describe("project-service", () => {
   it("lists resume conversations and deletes a conversation", () => {
@@ -128,7 +129,7 @@ describe("project-service", () => {
       description: "Architecture work",
     })
 
-    expect(agent.provider).toBe("claude")
+    expect(agent.provider).toBe("claudecode-cli")
     expect(agent.accountName).toBe("Claude 主号")
     expect(agent.description).toBe("Architecture work")
     expect(agent.displayName).toBe("claude-arch")
@@ -167,7 +168,7 @@ describe("project-service", () => {
       accountId: account.accountId,
     })
 
-    expect(agent.provider).toBe("claude")
+    expect(agent.provider).toBe("claudecode-cli")
     expect(agent.connectionKind).toBe("cli")
     expect(agent.accountId).toBe(account.accountId)
     expect(agent.accountName).toBe("Claude CLI")
@@ -419,5 +420,169 @@ describe("project-service", () => {
 
         expect(agentStore.getByInstanceId(agent.instanceId)).toBeNull()
       })
+  })
+
+  it("branches a conversation by cutoff message id with cloned history and fresh agents", async () => {
+    const database = openDatabase(":memory:")
+    const configStore = new ConfigStore(database)
+    const backgroundStore = new BackgroundStore(database)
+    const agentStore = new AgentStore(database)
+    const historyStore = new HistoryStore(database)
+    const messageStore = new MessageStore(database)
+    const projectStore = new ProjectStore(database)
+    const accountStore = new AccountStore(database)
+    const accountService = new AccountService(accountStore, new InMemoryAccountCredentialVault())
+    const service = new ProjectService(
+      configStore,
+      backgroundStore,
+      agentStore,
+      historyStore,
+      messageStore,
+      projectStore,
+      accountStore
+    )
+
+    service.ensureWindow({ windowId: "window-1", title: "Main", projectPath: "/workspace/main" })
+    const configSnapshot = configStore.get("window-1") as MemorySystemConfig
+    configSnapshot.memoryInjection.promptTemplate = "branch-test-template {{memory_context}}"
+    configStore.upsert("window-1", configSnapshot, "2026-04-28T09:00:00.000Z")
+
+    const account = await accountService.saveAccount({
+      provider: "codex",
+      connectionKind: "cli",
+      displayName: "Codex CLI",
+    })
+    const agent = service.createAgent({
+      windowId: "window-1",
+      name: "codex",
+      accountId: account.accountId,
+      description: "Source agent",
+    })
+    agentStore.upsert({
+      ...agent,
+      coverage: [{ startMessageId: 1, endMessageId: 4, via: "raw" }],
+      cliSessionId: "cli-session-1",
+      loadProgress: {
+        lastSyncedAt: "2026-04-28T09:00:00.000Z",
+        loadedBackgroundVersion: 1,
+        loadedEventIds: ["ev_1"],
+        loadedMilestoneIds: ["mile_1"],
+        loadedProgressionIds: ["prog_1"],
+      },
+    })
+
+    for (const message of [
+      { id: 1, role: "user", content: "one" },
+      { id: 2, role: "assistant", content: "two" },
+      { id: 3, role: "user", content: "three" },
+      { id: 4, role: "assistant", content: "four" },
+      { id: 5, role: "user", content: "five" },
+    ] as const) {
+      messageStore.insert({
+        id: message.id,
+        windowId: "window-1",
+        role: message.role,
+        kind: "chat",
+        content: message.content,
+        instanceId: message.role === "assistant" ? agent.instanceId : undefined,
+        timestamp: `2026-04-28T09:00:0${message.id}.000Z`,
+      })
+    }
+
+    historyStore.addRawEntryRefs("window-1", [1, 2, 3, 4, 5], "2026-04-28T09:05:00.000Z")
+    backgroundStore.upsert("window-1", {
+      version: 1,
+      summary: "Background through message 4",
+      sourceMessageRanges: [{ startMessageId: 1, endMessageId: 4 }],
+      createdAt: "2026-04-28T09:05:00.000Z",
+      updatedAt: "2026-04-28T09:05:00.000Z",
+    })
+    historyStore.appendEvent({
+      id: "ev_source_1",
+      type: "event",
+      windowId: "window-1",
+      title: "Decision",
+      summary: "message 2 confirmed a decision",
+      eventKind: "decision",
+      sourceMessageRanges: [{ startMessageId: 2, endMessageId: 2 }],
+      createdAt: "2026-04-28T09:05:01.000Z",
+      updatedAt: "2026-04-28T09:05:01.000Z",
+    })
+    historyStore.appendMilestone({
+      id: "mile_source_1",
+      type: "milestone",
+      windowId: "window-1",
+      title: "Milestone kept",
+      summary: "messages 1-4",
+      sourceRawMessageCount: 4,
+      sourceMessageRanges: [{ startMessageId: 1, endMessageId: 4 }],
+      createdAt: "2026-04-28T09:05:02.000Z",
+      updatedAt: "2026-04-28T09:05:02.000Z",
+    })
+    historyStore.appendMilestone({
+      id: "mile_source_2",
+      type: "milestone",
+      windowId: "window-1",
+      title: "Milestone dropped",
+      summary: "messages 4-5",
+      sourceRawMessageCount: 2,
+      sourceMessageRanges: [{ startMessageId: 4, endMessageId: 5 }],
+      createdAt: "2026-04-28T09:05:03.000Z",
+      updatedAt: "2026-04-28T09:05:03.000Z",
+    })
+    historyStore.appendProgression({
+      id: "prog_source_1",
+      type: "progression",
+      windowId: "window-1",
+      title: "Progression kept",
+      summary: "messages 1-4",
+      sourceMilestoneIds: ["mile_source_1"],
+      sourceMessageRanges: [{ startMessageId: 1, endMessageId: 4 }],
+      createdAt: "2026-04-28T09:05:04.000Z",
+      updatedAt: "2026-04-28T09:05:04.000Z",
+    })
+
+    const branched = service.branchConversation({
+      sourceWindowId: "window-1",
+      cutoffMessageId: 4,
+      selectedSourceInstanceId: agent.instanceId,
+      configSnapshot: configStore.get("window-1") as MemorySystemConfig,
+    })
+
+    expect(branched.windowId).not.toBe("window-1")
+    expect(branched.title).toBe("Main Branch")
+    expect(branched.clonedAgentId).toBeTruthy()
+    expect(messageStore.listByWindow(branched.windowId).map((message) => message.id)).toEqual([1, 2, 3, 4])
+    expect(historyStore.listRawEntries(branched.windowId).map((message) => message.id)).toEqual([1, 2, 3, 4])
+    expect(backgroundStore.get(branched.windowId)?.summary).toBe("Background through message 4")
+    expect(historyStore.listEvents(branched.windowId)).toHaveLength(1)
+    expect(historyStore.listMilestones(branched.windowId)).toHaveLength(1)
+    expect(historyStore.listProgressions(branched.windowId)).toHaveLength(1)
+    expect(historyStore.listMilestones(branched.windowId)[0]?.id).not.toBe("mile_source_1")
+    expect(historyStore.listProgressions(branched.windowId)[0]?.id).not.toBe("prog_source_1")
+    expect(historyStore.listProgressions(branched.windowId)[0]?.sourceMilestoneIds).toEqual([
+      historyStore.listMilestones(branched.windowId)[0]?.id,
+    ])
+    expect(configStore.get(branched.windowId)?.memoryInjection.promptTemplate).toBe(
+      "branch-test-template {{memory_context}}"
+    )
+
+    const branchedAgent = agentStore.getByInstanceId(branched.clonedAgentId!)
+    expect(branchedAgent).toEqual(
+      expect.objectContaining({
+        windowId: branched.windowId,
+        provider: "codex-cli",
+        displayName: "codex",
+        description: "Source agent",
+      })
+    )
+    expect(branchedAgent?.coverage).toEqual([])
+    expect(branchedAgent?.cliSessionId).toBeUndefined()
+    expect(branchedAgent?.loadProgress).toEqual({
+      lastSyncedAt: expect.any(String),
+      loadedProgressionIds: [],
+      loadedEventIds: [],
+      loadedMilestoneIds: [],
+    })
   })
 })

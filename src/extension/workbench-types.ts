@@ -65,6 +65,10 @@ export type WebviewCommand =
   | { type: "agent/update"; payload: { instanceId: string; name: string; description?: string } }
   | { type: "agent/delete"; payload: { instanceId: string } }
   | { type: "conversation/create"; payload?: { title?: string } }
+  | {
+      type: "conversation/branchFromMessage"
+      payload: { messageId: number; instanceId?: string }
+    }
   | { type: "conversation/select"; payload: { windowId: string; source?: "resume" } }
   | { type: "conversation/delete"; payload: { windowId: string } }
   | { type: "conversation/rename"; payload: { windowId: string; title: string } }

@@ -9,6 +9,9 @@ import { AccountService } from "./account-service"
 import { InMemoryAccountCredentialVault } from "./account-credential-vault"
 import { ProjectStore } from "../stores/project-store"
 import { nowIso } from "../../shared/time"
+import { ConfigService } from "./config-service"
+import { DEFAULT_WINDOW_ID } from "../types/project"
+import { DEFAULT_MEMORY_SYSTEM_CONFIG } from "../types/config"
 
 describe("compression-service", () => {
   it("falls back to the first usable account when no direct compaction key is configured", async () => {
@@ -60,6 +63,9 @@ describe("compression-service", () => {
       kind: "chat",
       content: "message two",
       timestamp: nowIso(),
+      meta: {
+        attachments: [{ path: "/tmp/spec.md", name: "spec.md", kind: "file" }],
+      },
     })
 
     let capturedPrompt = ""
@@ -90,6 +96,7 @@ describe("compression-service", () => {
         yield { type: "text", content: '{"title":"Title","summary":"Summary"}' }
       },
     }
+    ;(service as any).cliAdapters["codex-cli"] = (service as any).cliAdapters.codex
 
     const result = await service.runJob({
       id: "job-1",
@@ -142,6 +149,9 @@ describe("compression-service", () => {
       kind: "chat",
       content: "message two",
       timestamp: nowIso(),
+      meta: {
+        attachments: [{ path: "/tmp/spec.md", name: "spec.md", kind: "file" }],
+      },
     })
 
     let capturedSystemPrompt = ""
@@ -176,10 +186,85 @@ describe("compression-service", () => {
       updatedAt: nowIso(),
     })
 
-    expect(capturedSystemPrompt).toContain("[1] user: message one")
-    expect(capturedSystemPrompt).toContain("[2] assistant: message two")
+    expect(capturedSystemPrompt).toContain("[message 1] user: message one")
+    expect(capturedSystemPrompt).toContain("[message 2] assistant: message two")
+    expect(capturedSystemPrompt).toContain("attachments: /tmp/spec.md")
     expect(capturedSystemPrompt).not.toContain("{{raw_messages}}")
     expect(capturedUserPrompt).toBe("请严格按上面的要求输出结果。")
+  })
+
+  it("uses the merged global primary compression prompt at runtime", async () => {
+    const database = openDatabase(":memory:")
+    const messageStore = new MessageStore(database)
+    const historyStore = new HistoryStore(database)
+    const configStore = new ConfigStore(database)
+    const configService = new ConfigService(configStore)
+
+    configStore.upsert(
+      DEFAULT_WINDOW_ID,
+      {
+        ...DEFAULT_MEMORY_SYSTEM_CONFIG,
+        rawToMilestoneCompression: {
+          ...DEFAULT_MEMORY_SYSTEM_CONFIG.rawToMilestoneCompression,
+          promptTemplate: "GLOBAL TEMPLATE\\n{{raw_messages}}\\n只输出 JSON。",
+        },
+      },
+      nowIso()
+    )
+    configStore.upsert(
+      "window-1",
+      {
+        ...DEFAULT_MEMORY_SYSTEM_CONFIG,
+        rawToMilestoneCompression: {
+          ...DEFAULT_MEMORY_SYSTEM_CONFIG.rawToMilestoneCompression,
+          promptTemplate: "WINDOW TEMPLATE SHOULD NOT RUN\\n{{raw_messages}}",
+        },
+      },
+      nowIso()
+    )
+
+    messageStore.insert({
+      id: 1,
+      windowId: "window-1",
+      role: "user",
+      kind: "chat",
+      content: "message one",
+      timestamp: nowIso(),
+    })
+
+    let capturedSystemPrompt = ""
+    const compressionClient = {
+      async compress(request: { systemPrompt: string; userPrompt: string }) {
+        capturedSystemPrompt = request.systemPrompt
+        return { title: "Title", summary: "Summary" }
+      },
+    }
+
+    const service = new CompressionService(
+      compressionClient,
+      messageStore,
+      historyStore,
+      configStore,
+      undefined,
+      undefined,
+      undefined,
+      configService
+    )
+
+    await service.runJob({
+      id: "job-global",
+      windowId: "window-1",
+      type: "raw_to_milestone",
+      status: "pending",
+      sourceMessageRanges: [{ startMessageId: 1, endMessageId: 1 }],
+      sourceMilestoneIds: [],
+      retryCount: 0,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    })
+
+    expect(capturedSystemPrompt).toContain("GLOBAL TEMPLATE")
+    expect(capturedSystemPrompt).not.toContain("WINDOW TEMPLATE SHOULD NOT RUN")
   })
 
   it("passes disableThinking to direct compaction requests", async () => {

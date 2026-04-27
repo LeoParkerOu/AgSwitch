@@ -14,6 +14,8 @@ import {
   type MemoryCompressionProfile,
   type MemorySystemConfig,
   type UiLanguage,
+  getDefaultPromptTemplates,
+  getLegacyPromptTemplates,
 } from "../types/config"
 import { resolveBridgeExecutionSettings } from "../rules/bridge-config-rules"
 import { createRuntimePrefixedId } from "../../shared/ids"
@@ -99,10 +101,7 @@ export class ConfigService {
   ) {}
 
   public getWindowConfig(windowId: string): MemorySystemConfig {
-    const globalConfig =
-      this.configStore.get(DEFAULT_WINDOW_ID) ??
-      (windowId !== DEFAULT_WINDOW_ID ? this.configStore.get(windowId) : null) ??
-      DEFAULT_MEMORY_SYSTEM_CONFIG
+    const globalConfig = this.getGlobalSettingsConfig(windowId)
     const windowConfig =
       windowId !== DEFAULT_WINDOW_ID ? this.configStore.get(windowId) : null
 
@@ -139,6 +138,8 @@ export class ConfigService {
 
   public updateDefaultAppearance(input: UpdateDefaultAppearanceInput): MemorySystemConfig {
     const current = this.getGlobalSettingsConfig(input.windowId)
+    const previousLanguage = current.language
+    const nextLanguage = input.language ?? previousLanguage
     const next: MemorySystemConfig = {
       ...current,
       defaultAppearance: {
@@ -148,6 +149,9 @@ export class ConfigService {
         ...(input.fontSize !== undefined ? { fontSize: input.fontSize } : {}),
       },
       ...(input.language !== undefined ? { language: input.language } : {}),
+    }
+    if (input.language !== undefined && nextLanguage !== previousLanguage) {
+      applyLanguageToDefaultPromptTemplates(next, previousLanguage, nextLanguage)
     }
     this.configStore.upsert(DEFAULT_WINDOW_ID, next, nowIso())
     return next
@@ -541,17 +545,108 @@ export class ConfigService {
   private getGlobalSettingsConfig(windowId?: string): MemorySystemConfig {
     const globalConfig = this.configStore.get(DEFAULT_WINDOW_ID)
     if (globalConfig) {
+      if (upgradeLegacyCompressionPromptTemplates(globalConfig)) {
+        this.configStore.upsert(DEFAULT_WINDOW_ID, globalConfig, nowIso())
+      }
       return globalConfig
     }
 
     const windowConfig = windowId ? this.configStore.get(windowId) : null
     if (windowConfig) {
+      upgradeLegacyCompressionPromptTemplates(windowConfig)
       this.configStore.upsert(DEFAULT_WINDOW_ID, windowConfig, nowIso())
       return windowConfig
     }
 
     return DEFAULT_MEMORY_SYSTEM_CONFIG
   }
+}
+
+function applyLanguageToDefaultPromptTemplates(
+  config: MemorySystemConfig,
+  previousLanguage: UiLanguage,
+  nextLanguage: UiLanguage
+): void {
+  const previousDefaults = getDefaultPromptTemplates(previousLanguage)
+  const nextDefaults = getDefaultPromptTemplates(nextLanguage)
+
+  const shouldReplace = (value: string | undefined, previousDefault: string) => {
+    const trimmed = value?.trim()
+    return !trimmed || trimmed === previousDefault.trim()
+  }
+
+  if (shouldReplace(config.rawToMilestoneCompression.promptTemplate, previousDefaults.rawToMilestone)) {
+    config.rawToMilestoneCompression.promptTemplate = nextDefaults.rawToMilestone
+  }
+
+  for (const profile of config.rawToMilestoneProfiles) {
+    if (shouldReplace(profile.promptTemplate, previousDefaults.rawToMilestone)) {
+      profile.promptTemplate = nextDefaults.rawToMilestone
+    }
+  }
+
+  if (
+    shouldReplace(
+      config.milestonesToProgressionCompression.promptTemplate,
+      previousDefaults.milestoneToProgression
+    )
+  ) {
+    config.milestonesToProgressionCompression.promptTemplate =
+      nextDefaults.milestoneToProgression
+  }
+
+  if (shouldReplace(config.memoryInjection.promptTemplate, previousDefaults.memoryInjection)) {
+    config.memoryInjection.promptTemplate = nextDefaults.memoryInjection
+  }
+}
+
+function upgradeLegacyCompressionPromptTemplates(config: MemorySystemConfig): boolean {
+  const legacyDefaults = getLegacyPromptTemplates(config.language)
+  const nextDefaults = getDefaultPromptTemplates(config.language)
+  let changed = false
+
+  const shouldUpgrade = (value: string | undefined, legacyDefault: string, nextDefault: string) => {
+    const trimmed = value?.trim()
+    return Boolean(trimmed) && trimmed === legacyDefault.trim() && trimmed !== nextDefault.trim()
+  }
+
+  if (
+    shouldUpgrade(
+      config.rawToMilestoneCompression.promptTemplate,
+      legacyDefaults.rawToMilestone,
+      nextDefaults.rawToMilestone
+    )
+  ) {
+    config.rawToMilestoneCompression.promptTemplate = nextDefaults.rawToMilestone
+    changed = true
+  }
+
+  for (const profile of config.rawToMilestoneProfiles) {
+    if (
+      shouldUpgrade(
+        profile.promptTemplate,
+        legacyDefaults.rawToMilestone,
+        nextDefaults.rawToMilestone
+      )
+    ) {
+      profile.promptTemplate = nextDefaults.rawToMilestone
+      changed = true
+    }
+  }
+
+  if (
+    shouldUpgrade(
+      config.milestonesToProgressionCompression.promptTemplate,
+      legacyDefaults.milestoneToProgression,
+      nextDefaults.milestoneToProgression
+    )
+  ) {
+    config.milestonesToProgressionCompression.promptTemplate =
+      nextDefaults.milestoneToProgression
+    changed = true
+  }
+
+  return changed
 }
 
 function omitKey<Value>(

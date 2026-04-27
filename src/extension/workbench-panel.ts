@@ -18,7 +18,7 @@ import {
 
 export class ConversationTabPanel {
   private static readonly panelsByWindowId = new Map<string, Set<ConversationTabPanel>>()
-  private static readonly HTML_VERSION = 18
+  private static readonly HTML_VERSION = 19
   private initialized = false
 
   private static registerPanel(windowId: string, panel: ConversationTabPanel): void {
@@ -282,6 +282,12 @@ export class ConversationTabPanel {
       message
     )
     if (message.type === "conversation/create") {
+      ConversationTabPanel.open(this.context, {
+        windowId: result.selection.currentWindowId,
+      })
+      return
+    }
+    if (message.type === "conversation/branchFromMessage") {
       ConversationTabPanel.open(this.context, {
         windowId: result.selection.currentWindowId,
       })
@@ -802,8 +808,39 @@ export class ConversationTabPanel {
         justify-content: flex-start;
         text-align: left;
       }
+      .agent-label-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
       .agent-label-elapsed {
         color: var(--muted);
+      }
+      .agent-branch-button {
+        width: 24px;
+        height: 24px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: color-mix(in srgb, var(--muted) 90%, transparent);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+      .agent-branch-button:hover {
+        color: var(--text);
+        border-color: var(--border);
+      }
+      .agent-branch-button:focus-visible {
+        outline: none;
+        border-color: var(--vscode-focusBorder, var(--vscode-button-background));
+      }
+      .agent-branch-icon {
+        width: 14px;
+        height: 14px;
       }
       .agent-text {
         width: 100%;
@@ -1754,6 +1791,8 @@ export class ConversationTabPanel {
         deleteAgentId: null,
         restoreTemplateTarget: null,
         renameWindowId: null,
+        branchMessageId: null,
+        branchSourceInstanceId: null,
         inlineConversationTitleEditing: false,
         confirmChoice: 'no',
         draftAgent: { accountId: '', name: '', description: '' },
@@ -2031,6 +2070,25 @@ export class ConversationTabPanel {
             compaction_api_key_add: 'Add API Key',
             compaction_api_key_update: 'Update API Key',
             compaction_save: 'Save',
+            modal_final_send_title: 'Final Send Draft',
+            modal_final_send_help: 'This is the actual content that will be sent to the current agent.',
+            modal_final_send_label: 'Final Content',
+            modal_final_send_placeholder: 'Final content will appear here...',
+            common_cancel: 'Cancel',
+            common_send: 'Send',
+            create_agent_title: 'Create Agent',
+            create_agent_account: 'Account',
+            create_agent_empty: 'No accounts yet. Add one first, then create an agent from it.',
+            create_agent_name: 'Name',
+            create_agent_description: 'Description',
+            create_agent_optional: 'optional',
+            create_agent_add_account: 'Add Account',
+            create_agent_create: 'Create',
+            create_agent_created: 'Agent created. You can start chatting now.',
+            branch_conversation_tooltip: 'Create branch window',
+            branch_conversation_title: 'Create Branch Window',
+            branch_conversation_help: 'Create a new conversation window using all history up to this message? The new window will inherit the earlier messages and compressed memory, and future chat will continue independently.',
+            branch_conversation_confirm: 'Create Branch',
           },
           zh: {
             settings_appearance: '外观',
@@ -2115,6 +2173,25 @@ export class ConversationTabPanel {
             compaction_api_key_add: '添加 API Key',
             compaction_api_key_update: '更新 API Key',
             compaction_save: '保存',
+            modal_final_send_title: '最终发送稿',
+            modal_final_send_help: '这里展示的是实际将发给当前 agent 的内容。',
+            modal_final_send_label: '最终内容',
+            modal_final_send_placeholder: '最终内容会显示在这里...',
+            common_cancel: '取消',
+            common_send: '发送',
+            create_agent_title: '创建 Agent',
+            create_agent_account: '账户',
+            create_agent_empty: '还没有账户，先添加一个再创建 agent。',
+            create_agent_name: '名称',
+            create_agent_description: '描述',
+            create_agent_optional: '可选',
+            create_agent_add_account: '添加账户',
+            create_agent_create: '创建',
+            create_agent_created: 'Agent 已创建，现在可以开始聊天。',
+            branch_conversation_tooltip: '从这里创建分支窗口',
+            branch_conversation_title: '创建分支窗口',
+            branch_conversation_help: '是否基于截至当前消息的全部对话历史，分叉创建一个新窗口？新窗口会继承此前的原始消息与压缩记忆，后续对话将独立进行。',
+            branch_conversation_confirm: '创建分支',
           },
         };
         const table = dict[language] || dict.en;
@@ -2159,7 +2236,14 @@ export class ConversationTabPanel {
       }
 
       function getCliProviderMeta(provider) {
-        return (state.data.cliProviders || []).find((item) => item.id === provider) || null;
+        const normalizedProvider = ({
+          claude: 'claudecode-cli',
+          codex: 'codex-cli',
+          copilot: 'copilot-cli',
+          gemini: 'gemini-cli',
+          opencode: 'opencode-cli',
+        }[String(provider || '').trim().toLowerCase()] || provider);
+        return (state.data.cliProviders || []).find((item) => item.id === normalizedProvider) || null;
       }
 
       function getDefaultAccountName(provider, connectionKind = 'cli') {
@@ -2184,15 +2268,27 @@ export class ConversationTabPanel {
         return getProviderDisplayName(provider) + ' ' + getConnectionKindDisplayName(connectionKind);
       }
 
+      function getProviderShortName(provider) {
+        const normalized = String(provider || '').trim().toLowerCase();
+        if (normalized === 'claude' || normalized === 'claudecode-cli') return 'claude';
+        if (normalized === 'codex' || normalized === 'codex-cli') return 'codex';
+        if (normalized === 'opencode' || normalized === 'opencode-cli') return 'opencode';
+        if (normalized === 'copilot' || normalized === 'copilot-cli') return 'copilot';
+        if (normalized === 'gemini' || normalized === 'gemini-cli') return 'gemini';
+        const cliMeta = getCliProviderMeta(provider);
+        if (cliMeta?.defaultAgentName) {
+          return cliMeta.defaultAgentName.replace(/\s+Agent$/i, '').trim().toLowerCase();
+        }
+        return getProviderDisplayName(provider).replace(/\s+CLI$/i, '').trim().toLowerCase();
+      }
+
       function getAccountById(accountId) {
         return state.data.accounts.find((account) => account.accountId === accountId);
       }
 
       function getDefaultAgentName(accountId) {
         const account = getAccountById(accountId);
-        const cliMeta = account ? getCliProviderMeta(account.provider) : null;
-        if (cliMeta) return cliMeta.defaultAgentName;
-        if (account?.provider) return getProviderDisplayName(account.provider) + ' Agent';
+        if (account?.provider) return getProviderShortName(account.provider);
         return 'New Agent';
       }
 
@@ -2829,12 +2925,17 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
           applyFinalSendPreviewPosition();
           return;
         }
+        if (ui.modal === 'branchConversation') {
+          focusSelector(ui.confirmChoice === 'yes' ? '[data-action="branch-conversation-confirm"]' : '[data-action="close-modal"]');
+          return;
+        }
         if (
           ui.modal === 'deleteConversation' ||
           ui.modal === 'deleteCompressionProfile' ||
           ui.modal === 'deleteAgent' ||
           ui.modal === 'deleteAccount' ||
-          ui.modal === 'restoreTemplate'
+          ui.modal === 'restoreTemplate' ||
+          ui.modal === 'branchConversation'
         ) {
           focusSelector(ui.confirmChoice === 'yes' ? '.active-choice.danger' : '.active-choice');
           return;
@@ -2869,6 +2970,8 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
         ui.deleteAgentId = null;
         ui.restoreTemplateTarget = null;
         ui.renameWindowId = null;
+        ui.branchMessageId = null;
+        ui.branchSourceInstanceId = null;
         ui.confirmChoice = 'no';
         ui.draftCompactionApiKey = '';
       }
@@ -3082,7 +3185,7 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
             description,
           });
           ui.modal = 'none';
-          showToast('Agent created. You can start chatting now.', 'success');
+          showToast(t('create_agent_created'), 'success');
           render();
           return;
         }
@@ -3116,6 +3219,20 @@ ${CONVERSATION_TAB_OVERLAY_HELPERS}
           showToast('Conversation renamed.', 'success');
           ui.modal = 'none';
           ui.renameWindowId = null;
+          render();
+          return;
+        }
+        if (ui.modal === 'branchConversation') {
+          if (!ui.branchMessageId) {
+            showToast('Branch point is missing.', 'error');
+            return;
+          }
+          post('conversation/branchFromMessage', {
+            messageId: ui.branchMessageId,
+            instanceId: ui.branchSourceInstanceId || undefined,
+          });
+          showToast('Branch window created.', 'success');
+          closeModalState();
           render();
           return;
         }
@@ -3447,6 +3564,19 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           openFinalSendPreview();
           return;
         }
+        if (action === 'open-branch-conversation') {
+          const messageId = Number(target.getAttribute('data-message-id'));
+          if (!Number.isInteger(messageId) || messageId <= 0) {
+            showToast('Unable to determine the branch point.', 'error');
+            return;
+          }
+          ui.branchMessageId = messageId;
+          ui.branchSourceInstanceId = target.getAttribute('data-instance-id') || null;
+          ui.confirmChoice = 'yes';
+          ui.modal = 'branchConversation';
+          render();
+          return;
+        }
         if (action === 'open-message-attachment') {
           const path = target.getAttribute('data-attachment-path');
           if (path) {
@@ -3601,6 +3731,10 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           return;
         }
         if (action === 'submit-final-send-preview') {
+          submitCurrentModal();
+          return;
+        }
+        if (action === 'branch-conversation-confirm') {
           submitCurrentModal();
           return;
         }
@@ -4087,6 +4221,16 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
               } else if (ui.modal === 'restoreTemplate') {
                 applyRestoreTemplate(ui.restoreTemplateTarget);
                 ui.restoreTemplateTarget = null;
+              } else if (ui.modal === 'branchConversation') {
+                if (ui.branchMessageId) {
+                  post('conversation/branchFromMessage', {
+                    messageId: ui.branchMessageId,
+                    instanceId: ui.branchSourceInstanceId || undefined,
+                  });
+                  showToast('Branch window created.', 'success');
+                }
+                ui.branchMessageId = null;
+                ui.branchSourceInstanceId = null;
               } else {
                 post('memory/deleteProfile', { profileId: ui.deleteProfileId });
                 showToast('Compression profile deleted.', 'success');
@@ -4105,7 +4249,8 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
           ui.modal !== 'deleteConversation' &&
           ui.modal !== 'deleteCompressionProfile' &&
           ui.modal !== 'deleteAgent' &&
-          ui.modal !== 'deleteAccount'
+          ui.modal !== 'deleteAccount' &&
+          ui.modal !== 'branchConversation'
         ) {
           const target = event.target;
           if (
@@ -4222,6 +4367,18 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
         const action = target.getAttribute('data-action');
         if (action === 'account-provider-changed') {
           syncDraftAccountFromForm();
+          render();
+          return;
+        }
+        if (action === 'agent-account-changed') {
+          const previousDefault = getDefaultAgentName(ui.draftAgent.accountId);
+          const accountField = document.querySelector('[name="agent-account"]');
+          const nextAccountId = accountField instanceof HTMLSelectElement ? accountField.value : ui.draftAgent.accountId;
+          const trimmedName = String(ui.draftAgent.name || '').trim();
+          ui.draftAgent.accountId = nextAccountId;
+          if (!trimmedName || trimmedName === previousDefault) {
+            ui.draftAgent.name = '';
+          }
           render();
           return;
         }
@@ -4597,7 +4754,7 @@ ${CONVERSATION_TAB_SHELL_HELPERS}
                 accountId: pending.accountId,
                 description: pending.description,
               });
-              showToast('Agent created. You can start chatting now.', 'success');
+              showToast(t('create_agent_created'), 'success');
               ui._pendingCliCreate = null;
             }
           }

@@ -211,6 +211,76 @@ describe("ConversationTabPanel.open", () => {
     expect(createWebviewPanel).toHaveBeenCalledTimes(2)
   })
 
+  it("opens a new plugin tab when conversation/branchFromMessage is triggered", async () => {
+    const createWebviewPanel = vi.fn(() => createMockPanel())
+    const handleConversationCommand = vi.fn(async () => ({
+      selection: {
+        currentWindowId: "window-branch",
+        currentAgentId: "agent-branch",
+      },
+      shouldRefresh: true,
+    }))
+
+    vi.doMock("vscode", () => ({
+      ViewColumn: { One: 1 },
+      window: {
+        createWebviewPanel,
+      },
+    }))
+
+    vi.doMock("./workbench-state", () => ({
+      ensureConversationRecord: vi.fn(() => "window-1"),
+      buildConversationState: vi.fn(
+        async (
+          _context: unknown,
+          currentWindowId: string,
+          _currentAgentId?: string,
+          initialScrollMode?: "bottom"
+        ) => ({
+          currentWindowId,
+          initialScrollMode,
+          snapshot: { title: currentWindowId === "window-1" ? "Alpha" : "Branched", agents: [] },
+          messages: [],
+          resumeConversations: [],
+          accounts: [],
+          memory: {
+            config: {},
+            primaryProfile: {},
+            progressionCompression: {},
+            compactionRuntime: {},
+            profiles: [],
+            defaults: {
+              rawToMilestonePromptTemplate: "",
+              milestoneToProgressionPromptTemplate: "",
+              memoryInjectionPromptTemplate: "",
+            },
+          },
+        })
+      ),
+    }))
+
+    vi.doMock("./workbench-command-router", () => ({
+      handleConversationCommand,
+    }))
+
+    const { ConversationTabPanel } = await import("./workbench-panel")
+    const context = { subscriptions: [] } as any
+
+    ConversationTabPanel.open(context, { windowId: "window-1" })
+    await Promise.resolve()
+
+    const firstPanel = createWebviewPanel.mock.results[0]?.value
+    const messageHandler = firstPanel.__messageHandler()
+    await messageHandler?.({
+      type: "conversation/branchFromMessage",
+      payload: { messageId: 4, instanceId: "agent-source" },
+    })
+    await Promise.resolve()
+
+    expect(createWebviewPanel).toHaveBeenCalledTimes(2)
+    expect(handleConversationCommand).toHaveBeenCalled()
+  })
+
   it("switches the current plugin tab to another saved conversation without opening a new tab", async () => {
     const createWebviewPanel = vi.fn(() => createMockPanel())
     const handleConversationCommand = vi.fn(async (_context: unknown, selection: { currentWindowId: string }, message: { type: string; payload?: { windowId?: string } }) => ({

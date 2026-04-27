@@ -9,23 +9,23 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
             <div class="modal final-send-dialog-window">
               <div class="final-send-dialog-header">
                 <div data-final-send-drag-handle="true" class="final-send-dialog-drag-region">
-                  <h3>Final Send Draft</h3>
-                  <div class="modal-hint">This is the actual content that will be sent to the current agent.</div>
+                  <h3>\${escapeHtml(t('modal_final_send_title'))}</h3>
+                  <div class="modal-hint">\${escapeHtml(t('modal_final_send_help'))}</div>
                 </div>
                 <button type="button" class="inline-button final-send-close-button" data-action="close-modal" aria-label="Close final send preview">×</button>
               </div>
               <div class="field">
-                <label>Final Content</label>
+                <label>\${escapeHtml(t('modal_final_send_label'))}</label>
                 <textarea
                   class="final-send-editor"
                   name="final-send-preview-editor"
-                  placeholder="Final content will appear here..."
+                  placeholder="\${escapeHtml(t('modal_final_send_placeholder'))}"
                   \${preview.loading ? 'disabled' : ''}
                 >\${escapeHtml(preview.draftContent || '')}</textarea>
               </div>
               <div class="modal-actions">
-                <button class="inline-button" data-action="close-modal">Cancel</button>
-                <button class="inline-button" data-action="submit-final-send-preview" \${preview.loading ? 'disabled' : ''}>Send</button>
+                <button class="inline-button" data-action="close-modal">\${escapeHtml(t('common_cancel'))}</button>
+                <button class="inline-button" data-action="submit-final-send-preview" \${preview.loading ? 'disabled' : ''}>\${escapeHtml(t('common_send'))}</button>
               </div>
             </div>
           </div>
@@ -49,18 +49,18 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
         return h\`
           <div class="modal-root open">
             <div class="modal">
-              <h3>Create Agent</h3>
+              <h3>\${escapeHtml(t('create_agent_title'))}</h3>
               <div class="field">
-                <label>Account</label>
+                <label>\${escapeHtml(t('create_agent_account'))}</label>
                 \${hasAccounts
-                  ? h\`<select name="agent-account">
+                  ? h\`<select name="agent-account" data-action="agent-account-changed">
                       \${accounts.map((a) => h\`
                         <option value="\${escapeHtml(a.accountId)}" \${(d.accountId ? d.accountId === a.accountId : selectedAccount?.accountId === a.accountId) ? 'selected' : ''}>
-                          \${escapeHtml(a.displayName)} — \${escapeHtml(getAccountTypeDisplayName(a.provider, a.connectionKind))}
+                          \${escapeHtml(getProviderDisplayName(a.provider).replace(/\\s+CLI$/i, ''))}
                         </option>
                       \`).join('')}
                     </select>\`
-                  : h\`<div class="list-item-sub">No accounts yet. Add one first, then create an agent from it.</div>\`}
+                  : h\`<div class="list-item-sub">\${escapeHtml(t('create_agent_empty'))}</div>\`}
               </div>
               \${selectedAccount && selectedAccount.connectionKind === 'cli'
                 ? h\`
@@ -69,18 +69,36 @@ export const CONVERSATION_TAB_MODAL_HELPERS = `
                   \`
                 : ''}
               <div class="field">
-                <label>Name <span class="modal-hint">(optional)</span></label>
+                <label>\${escapeHtml(t('create_agent_name'))} <span class="modal-hint">(\${escapeHtml(t('create_agent_optional'))})</span></label>
                 <input name="agent-name" placeholder="\${escapeHtml(defaultName)}" value="\${escapeHtml(d.name)}" />
               </div>
               <div class="field">
-                <label>Description <span class="modal-hint">(optional)</span></label>
+                <label>\${escapeHtml(t('create_agent_description'))} <span class="modal-hint">(\${escapeHtml(t('create_agent_optional'))})</span></label>
                 <textarea name="agent-description">\${escapeHtml(d.description)}</textarea>
               </div>
               <div class="modal-actions">
-                <button class="inline-button" data-action="close-modal">Cancel</button>
+                <button class="inline-button" data-action="close-modal">\${escapeHtml(t('common_cancel'))}</button>
                 \${!hasAccounts
-                  ? h\`<button class="inline-button" data-action="open-add-account">Add Account</button>\`
-                  : h\`<button class="inline-button" data-action="create-agent-submit" \${selectedCliNotReady ? 'disabled' : ''}>Create</button>\`}
+                  ? h\`<button class="inline-button" data-action="open-add-account">\${escapeHtml(t('create_agent_add_account'))}</button>\`
+                  : h\`<button class="inline-button" data-action="create-agent-submit" \${selectedCliNotReady ? 'disabled' : ''}>\${escapeHtml(t('create_agent_create'))}</button>\`}
+              </div>
+            </div>
+          </div>
+        \`;
+      }
+
+      function renderBranchConversationModal() {
+        if (ui.modal !== 'branchConversation') {
+          return h\`<div class="modal-root"></div>\`;
+        }
+        return h\`
+          <div class="modal-root open">
+            <div class="modal">
+              <h3>\${escapeHtml(t('branch_conversation_title'))}</h3>
+              <p>\${escapeHtml(t('branch_conversation_help'))}</p>
+              <div class="modal-actions">
+                <button class="inline-button \${ui.confirmChoice === 'no' ? 'active-choice' : ''}" data-action="close-modal">\${escapeHtml(t('common_cancel'))}</button>
+                <button class="inline-button \${ui.confirmChoice === 'yes' ? 'active-choice' : ''}" data-action="branch-conversation-confirm">\${escapeHtml(t('branch_conversation_confirm'))}</button>
               </div>
             </div>
           </div>

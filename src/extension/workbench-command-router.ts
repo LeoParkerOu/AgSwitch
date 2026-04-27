@@ -96,6 +96,20 @@ export async function handleConversationCommand(
         shouldRefresh: true,
       }
     }
+    case "conversation/branchFromMessage": {
+      const created = app.services.windowRuntime.branchConversation({
+        sourceWindowId: selection.currentWindowId,
+        cutoffMessageId: message.payload.messageId,
+        selectedSourceInstanceId: message.payload.instanceId,
+      })
+      return {
+        selection: {
+          currentWindowId: created.windowId,
+          currentAgentId: created.clonedAgentId,
+        },
+        shouldRefresh: true,
+      }
+    }
     case "conversation/select":
       return {
         selection: {
